@@ -296,6 +296,54 @@ describe('bots', () => {
     expect(s.players[0].alive).toBe(true);
   });
 
+  it('do not dither: few quick direction reversals over a whole match', () => {
+    const opp: Record<string, string> = { up: 'down', down: 'up', left: 'right', right: 'left' };
+    let botTicks = 0;
+    let reversals = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const s = createGame(seed, 4);
+      const last: Array<{ d: string; t: number } | null> = s.players.map(() => null);
+      for (let i = 0; i < 30 * 90 && !s.over; i++) {
+        const inputs: Record<number, Input> = {};
+        for (const p of s.players) inputs[p.id] = botInput(s, p.id);
+        for (const p of s.players) {
+          if (!p.alive) continue;
+          botTicks++;
+          const d = inputs[p.id].dir;
+          const l = last[p.id];
+          if (d && l && opp[d] === l.d && s.tick - l.t < 8) reversals++;
+          if (d) last[p.id] = { d, t: s.tick };
+        }
+        step(s, inputs);
+      }
+    }
+    const perMinute = reversals / (botTicks / 30 / 60);
+    expect(botTicks).toBeGreaterThan(30 * 60); // we really did observe play
+    expect(perMinute).toBeLessThan(120); // it used to be ~700
+  });
+
+  it('two bots sharing a cell do not chase each other back and forth', () => {
+    const s = arena(2);
+    s.players[0].x = C(5);
+    s.players[0].y = C(5);
+    s.players[1].x = C(5);
+    s.players[1].y = C(5);
+    let cellChanges = 0;
+    let prev = `${cellOf(s.players[0].x)},${cellOf(s.players[0].y)}`;
+    let bombed = false;
+    for (let i = 0; i < 60; i++) {
+      const inputs: Record<number, Input> = {};
+      for (const p of s.players) inputs[p.id] = botInput(s, p.id);
+      step(s, inputs);
+      const c = `${cellOf(s.players[0].x)},${cellOf(s.players[0].y)}`;
+      if (c !== prev) cellChanges++;
+      prev = c;
+      if (s.bombs.length > 0) bombed = true;
+    }
+    expect(bombed).toBe(true); // being on top of an enemy is a reason to bomb
+    expect(cellChanges).toBeLessThan(8);
+  });
+
   it('are deterministic', () => {
     const a = playBots(11, 4, 600).s;
     const b = playBots(11, 4, 600).s;

@@ -3,8 +3,8 @@ export const TICK_RATE = 30;
 
 /** Fixed-point: sub-units per grid cell. All positions are integers in these units. */
 export const UNIT = 1000;
-/** Half the width/height of a player's collision box (box = 0.68 of a cell). */
-export const HALF = 340;
+/** Half the width/height of a player's collision box (box = 0.76 of a cell). */
+export const HALF = 380;
 
 export const BOMB_TIMER = 3 * TICK_RATE; // 3 seconds
 export const FLAME_TTL = Math.round(0.5 * TICK_RATE); // 0.5 seconds

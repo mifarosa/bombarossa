@@ -6,6 +6,9 @@ import type { DrawOptions, Theme } from './theme';
 const PLAYER_COLORS = ['#4fc3f7', '#ff6b81', '#7bed9f', '#ffd166', '#c792ea', '#ff9f43'];
 const POWERUP_COLORS: Record<PowerUpKind, string> = { bomb: '#3b82f6', range: '#ef4444', speed: '#f5b301' };
 
+/** Visual scale of the player blob (1 = body diameter of 0.66 cells). */
+const PLAYER_SCALE = 1.3;
+
 const FLOOR_A = '#c9ecc9';
 const FLOOR_B = '#bce4bd';
 
@@ -181,12 +184,13 @@ function drawPlayer(
   const stride = moving ? Math.sin(t / 75) : 0;
   const bob = moving ? -Math.abs(stride) * c * 0.06 : Math.sin(t / 500 + x) * c * 0.012;
 
-  if (fancy) p.oval(cx, cy + c * 0.34, c * 0.27, c * 0.09, { color: '#000000', alpha: 0.28 });
+  if (fancy) p.oval(cx, cy + c * 0.44, c * 0.34, c * 0.1, { color: '#000000', alpha: 0.28 });
 
   p.save();
   p.translate(cx, cy + bob);
   const squash = moving ? 1 + 0.05 * stride : 1;
-  p.scale(1 / squash, squash);
+  // The character is designed around a 0.33-cell body; scale it up so it fills its cell.
+  p.scale(PLAYER_SCALE / squash, PLAYER_SCALE * squash);
 
   // feet
   const foot = darken(color, 0.25);
@@ -201,8 +205,8 @@ function drawPlayer(
 
   // antenna
   if (fancy) {
-    p.line(0, -r + c * 0.02, 0, -r - c * 0.1, c * 0.05, outline);
-    p.circle(0, -r - c * 0.12, c * 0.065, lighten(color, 0.5));
+    p.line(0, -r + c * 0.02, 0, -r - c * 0.05, c * 0.05, outline);
+    p.circle(0, -r - c * 0.07, c * 0.06, lighten(color, 0.5));
   }
 
   // face
@@ -225,7 +229,7 @@ function drawPlayer(
 
   if (isYou) {
     const hop = Math.sin(t / 180) * c * 0.04;
-    p.polygon([-0.1, -0.7, 0.1, -0.7, 0, -0.56].map((v, i) => (i % 2 === 0 ? cx + v * c : cy + v * c + hop)), '#ffffff');
+    p.polygon([-0.12, -0.88, 0.12, -0.88, 0, -0.7].map((v, i) => (i % 2 === 0 ? cx + v * c : cy + v * c + hop)), '#ffffff');
   }
 }
 
