@@ -9,11 +9,17 @@ const MAX_SEQ = 2 ** 31 - 1;
 const BUCKET_CAPACITY = 150;
 const BUCKET_REFILL_PER_MS = 90 / 1000;
 const LIMIT_KICK_MS = 3000;
+/** Sockets that miss a pong for this long are dropped (phones that vanish without a FIN). */
+const HEARTBEAT_MS = 15_000;
 const DIRS = new Set(['up', 'down', 'left', 'right']);
 
 export interface RunningServer {
   port: number;
   manager: RoomManager;
+  /** Open sockets from one address (for tests and diagnostics). */
+  connectionsFrom(ip: string): number;
+  /** Addresses that currently hold at least one socket. */
+  trackedIps(): number;
   close(): Promise<void>;
 }
 
@@ -106,8 +112,19 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       handle(conn, msg);
     });
 
+    let alive = true;
+    ws.on('pong', () => (alive = true));
+    const beat = setInterval(() => {
+      if (!alive) return ws.terminate(); // 'close' follows and frees the seat
+      alive = false;
+      ws.ping();
+    }, opts.heartbeatMs ?? HEARTBEAT_MS);
+
     ws.on('close', () => {
-      connsPerIp.set(ip, Math.max(0, (connsPerIp.get(ip) ?? 1) - 1));
+      clearInterval(beat);
+      const left = (connsPerIp.get(ip) ?? 1) - 1;
+      if (left > 0) connsPerIp.set(ip, left);
+      else connsPerIp.delete(ip); // keep the map from growing with every address ever seen
       conn.room?.disconnect(conn);
     });
     ws.on('error', () => ws.terminate());
@@ -141,6 +158,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'rejoin': {
         const found = typeof msg.token === 'string' ? manager.byToken(msg.token) : undefined;
         if (!found) return sendError(ws, 'bad_token', 'Oturum bulunamadı');
+        // A socket sits in one room only: let go of any other seat first.
+        if (conn.room && conn.slot !== found.slot) conn.room.disconnect(conn);
         found.room.reattach(found.slot, conn);
         return;
       }
@@ -220,6 +239,8 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   return {
     port,
     manager,
+    connectionsFrom: (ip: string) => connsPerIp.get(ip) ?? 0,
+    trackedIps: () => connsPerIp.size,
     async close() {
       stopped = true;
       if (timer) clearTimeout(timer);

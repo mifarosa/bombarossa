@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket as WsClient } from 'ws';
 import { OnlineGame, UNIT, type JoinMode, type OnlineStatus } from '@bombarossa/game-core';
 import { normalizeCode, sanitizeName } from './names.js';
 import { startServer, type RunningServer } from './server.js';
@@ -245,5 +246,57 @@ describe('gameplay over the network', () => {
     const res = await fetch(`http://127.0.0.1:${server.port}/health`);
     expect((await res.json()).ok).toBe(true);
     ws.close();
+  });
+});
+
+describe('connection hygiene', () => {
+  /** A raw socket that records every message it receives. */
+  async function raw(url = `ws://127.0.0.1:${server.port}`) {
+    const ws = new WebSocket(url);
+    const inbox: Array<Record<string, unknown>> = [];
+    ws.onmessage = (e) => inbox.push(JSON.parse(String(e.data)));
+    await new Promise((r) => (ws.onopen = r));
+    const next = async (t: string) => {
+      await waitFor(() => inbox.some((m) => m.t === t), `message ${t}`);
+      return inbox.filter((m) => m.t === t).at(-1)!;
+    };
+    return { ws, inbox, next };
+  }
+
+  it('a rejoin moves the socket out of the room it was in', async () => {
+    const a = await raw();
+    a.ws.send(JSON.stringify({ t: 'create', name: 'A' }));
+    const roomA = await a.next('lobby');
+
+    const b = await raw();
+    b.ws.send(JSON.stringify({ t: 'create', name: 'B' }));
+    const roomB = await b.next('lobby');
+    expect(server.manager.find(roomB.code as string)?.connectedCount).toBe(1);
+
+    // b comes back to the seat it holds in room A (e.g. after an app restart).
+    b.inbox.length = 0;
+    b.ws.send(JSON.stringify({ t: 'rejoin', token: roomA.token }));
+    await b.next('lobby');
+    // Room B must not keep a ghost player that points at b's socket.
+    expect(server.manager.find(roomB.code as string)?.connectedCount ?? 0).toBe(0);
+    a.ws.close();
+    b.ws.close();
+  });
+
+  it('forgets an address once all its sockets are closed', async () => {
+    const a = await raw();
+    await waitFor(() => server.connectionsFrom('127.0.0.1') === 1, 'counted');
+    a.ws.close();
+    await waitFor(() => server.trackedIps() === 0, 'address forgotten');
+  });
+
+  it('drops a socket that stops answering pings', async () => {
+    await server.close();
+    server = await startServer({ port: 0, host: '127.0.0.1', heartbeatMs: 50 });
+    const silent = new WsClient(`ws://127.0.0.1:${server.port}`, { autoPong: false });
+    let closed = false;
+    silent.on('close', () => (closed = true));
+    await new Promise((r) => silent.on('open', r));
+    await waitFor(() => closed, 'silent socket dropped', 2000);
   });
 });

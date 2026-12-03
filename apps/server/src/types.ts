@@ -43,6 +43,8 @@ export interface ServerOptions {
   maxConnsPerIp?: number;
   /** Disconnected players are replaced by a bot after this long. */
   botTakeoverMs?: number;
+  /** Interval of the WebSocket ping; a socket that misses one pong is dropped. */
+  heartbeatMs?: number;
   /** Trust X-Forwarded-For (set when running behind Caddy/nginx). */
   trustProxy?: boolean;
   log?: (msg: string) => void;
