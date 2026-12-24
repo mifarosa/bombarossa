@@ -26,7 +26,7 @@ tools/               sound-effect generator and a software-rasteriser theme prev
 ## Made for children
 - Large targets (60 px and up, bomb button 124 px), icon plus word on every button, a typeface with full Turkish support
 - First level teaches by showing: an animated hand points at each control until it has been used
-- Every level finished earns at least one star; stars unlock hats. No streaks, timers, ads, purchases or random rewards
+- Every level finished earns at least one star; stars unlock hats. No streaks, purchases or random rewards; ads are few and child-safe (see below)
 - Failing is met with a kind word and a slightly easier next try (`withHelp`)
 - Online players only ever see nicknames from a fixed list (`nicknames.ts`, enforced by the server); there is no chat
 - Sharing and technical settings sit behind a parental gate; parents can turn online play off and set a break reminder
@@ -78,6 +78,23 @@ Then tell the app where the server is, either way:
 ## Android APK (GitHub Actions)
 
 Actions → **Android APK** → Run workflow → download the `bombarossa-android-N` artifact (a zip containing `app-release.apk`) → copy to the phone → open it and allow installs from unknown sources. No Google Play account needed. Each build gets a higher version code, so new APKs install over old ones.
+
+## Ads
+
+Google AdMob through `react-native-google-mobile-ads`. Everything is set in one file, `apps/mobile/ads.json`; the ids are not secret.
+
+- **Full screen**: only after a result card, on the way out. At the earliest 4 minutes after opening the app or the previous ad, and after 2 finished matches (`src/ads/pacing.ts`). Never at launch, during a match, after a lost level or before an online rematch.
+- **Banner**: a labelled 320x50 strip under the map, bot setup and hats.
+- No rewarded ads: "watch this to go on" puts pressure on children.
+- Every request is marked as child treatment, rated G at most and non-personalised. The Android advertising-id permission is removed and iOS never asks for tracking.
+
+`useTestAds: true` shows Google's sample ads. Keep it on while testing: tapping your own real ads can get the AdMob account closed. For the store release:
+
+1. AdMob: add the iOS and the Android app, mark both as directed at children, create one interstitial and one banner unit for each.
+2. Put the app ids (`ca-app-pub-…~…`) and unit ids (`ca-app-pub-…/…`) into `ads.json`, set `useTestAds` to `false`. The build stops if one is missing.
+3. Update the privacy policy, App Privacy (App Store Connect), Data safety, Ads and Target audience (Play Console).
+
+Check the store rules first. App Review guideline 5.1.4 says apps made primarily for kids should not include third-party advertising, except contextual ads from services whose public policies include human review of the creatives (1.3). If that turns out to be a problem, set `ios.enabled` to `false` and the iOS version runs without ads.
 
 ## Notes
 - The app icon is generated from code: `npx tsx tools/preview/icons.ts apps/mobile/assets [previewDir]` (iOS icon, Android adaptive layers, themed icon, splash).

@@ -15,6 +15,7 @@ import {
   type Carry,
   type JoinMode,
 } from '@bombarossa/game-core';
+import { AdBanner } from './src/ads/AdBanner';
 import { Match } from './src/Match';
 import { missionOf } from './src/match/MissionCard';
 import type { Outcome } from './src/match/ResultCard';
@@ -44,6 +45,8 @@ const PARENT: Partial<Record<Route['name'], Route>> = {
   grownUps: { name: 'settings' },
 };
 const MATCHES: Array<Route['name']> = ['adventure', 'bots', 'online'];
+/** Not on the menu that opens first, not near typing, not in the settings. */
+const WITH_BANNER: Array<Route['name']> = ['map', 'botSetup', 'hats'];
 
 function BotMatch({ bots, onExit, onRestart }: { bots: number; onExit: () => void; onRestart: () => void }) {
   const { settings } = useSettings();
@@ -186,28 +189,32 @@ function Root() {
   return (
     <View style={{ flex: 1 }}>
       <StatusBar style={!inMatch && theme.id === 'cartoon' ? 'dark' : 'light'} />
-      {route.name === 'menu' && (
-        <Menu onPlay={() => go('map')} onBots={() => go('botSetup')} onFriends={() => go('friends')} onHats={() => go('hats')} onSettings={() => go('settings')} />
-      )}
-      {route.name === 'map' && <LevelMap onBack={() => go('menu')} onStart={(level) => setRoute({ name: 'adventure', level, round: 0 })} />}
-      {route.name === 'adventure' && (
-        <AdventureMatch
-          key={`${route.level}-${route.round}`}
-          level={route.level}
-          onExit={() => go('map')}
-          onRestart={() => setRoute({ ...route, round: route.round + 1 })}
-          onNext={() => setRoute({ name: 'adventure', level: route.level + 1, round: 0 })}
-        />
-      )}
-      {route.name === 'botSetup' && <BotSetup onBack={() => go('menu')} onStart={(bots) => setRoute({ name: 'bots', bots, round: 0 })} />}
-      {route.name === 'bots' && (
-        <BotMatch key={route.round} bots={route.bots} onExit={() => go('botSetup')} onRestart={() => setRoute({ ...route, round: route.round + 1 })} />
-      )}
-      {route.name === 'friends' && <OnlineEntry onBack={() => go('menu')} onJoin={(mode) => setRoute({ name: 'online', mode })} />}
-      {route.name === 'online' && <OnlineSession mode={route.mode} onExit={() => go('friends')} />}
-      {route.name === 'hats' && <Hats onBack={() => go('menu')} />}
-      {route.name === 'settings' && <SettingsScreen onBack={() => go('menu')} onGrownUps={() => go('grownUps')} />}
-      {route.name === 'grownUps' && <GrownUpsScreen onBack={() => go('settings')} />}
+      {/* Its own provider: above a banner, the screens don't need room for the home bar. */}
+      <SafeAreaProvider style={{ flex: 1 }}>
+        {route.name === 'menu' && (
+          <Menu onPlay={() => go('map')} onBots={() => go('botSetup')} onFriends={() => go('friends')} onHats={() => go('hats')} onSettings={() => go('settings')} />
+        )}
+        {route.name === 'map' && <LevelMap onBack={() => go('menu')} onStart={(level) => setRoute({ name: 'adventure', level, round: 0 })} />}
+        {route.name === 'adventure' && (
+          <AdventureMatch
+            key={`${route.level}-${route.round}`}
+            level={route.level}
+            onExit={() => go('map')}
+            onRestart={() => setRoute({ ...route, round: route.round + 1 })}
+            onNext={() => setRoute({ name: 'adventure', level: route.level + 1, round: 0 })}
+          />
+        )}
+        {route.name === 'botSetup' && <BotSetup onBack={() => go('menu')} onStart={(bots) => setRoute({ name: 'bots', bots, round: 0 })} />}
+        {route.name === 'bots' && (
+          <BotMatch key={route.round} bots={route.bots} onExit={() => go('botSetup')} onRestart={() => setRoute({ ...route, round: route.round + 1 })} />
+        )}
+        {route.name === 'friends' && <OnlineEntry onBack={() => go('menu')} onJoin={(mode) => setRoute({ name: 'online', mode })} />}
+        {route.name === 'online' && <OnlineSession mode={route.mode} onExit={() => go('friends')} />}
+        {route.name === 'hats' && <Hats onBack={() => go('menu')} />}
+        {route.name === 'settings' && <SettingsScreen onBack={() => go('menu')} onGrownUps={() => go('grownUps')} />}
+        {route.name === 'grownUps' && <GrownUpsScreen onBack={() => go('settings')} />}
+      </SafeAreaProvider>
+      {WITH_BANNER.includes(route.name) && <AdBanner />}
       <BreakReminder inMatch={inMatch} />
     </View>
   );

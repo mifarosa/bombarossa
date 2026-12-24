@@ -91,7 +91,10 @@ export function GrownUpsScreen({ onBack }: { onBack: () => void }) {
     <Screen title="Büyükler için" onBack={onBack}>
       <ScrollView contentContainerStyle={styles.content}>
         <T size={16}>
-          Oyunda reklam, satın alma, sohbet ve takip yok. Çocuklar online oyunda gerçek adlarını yazamaz, listeden bir takma ad seçer.
+          Oyunda satın alma ve sohbet yok. Çocuklar online oyunda gerçek adlarını yazamaz, listeden bir takma ad seçer.
+        </T>
+        <T size={16}>
+          Maç aralarında ve bazı ekranların altında reklam çıkar. Reklamlar Google AdMob'dan gelir, kişiye özel değildir ve genel izleyiciye uygun olanlarla sınırlıdır. Uygunsuz bir reklam görürsen köşesindeki işaretten bildirebilirsin.
         </T>
         <T size={17}>Online oyun (internetteki başka oyuncularla)</T>
         <Choice small value={Number(settings.onlineAllowed)} onChange={(v) => update({ onlineAllowed: v === 1 })} options={YES_NO} />

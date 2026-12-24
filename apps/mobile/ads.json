@@ -1,0 +1,15 @@
+{
+  "useTestAds": true,
+  "ios": {
+    "enabled": true,
+    "app": "ca-app-pub-3940256099942544~1458002511",
+    "interstitial": "",
+    "banner": ""
+  },
+  "android": {
+    "enabled": true,
+    "app": "ca-app-pub-3940256099942544~3347511713",
+    "interstitial": "",
+    "banner": ""
+  }
+}

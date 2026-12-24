@@ -4,6 +4,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { GameEvent, GameSource, RenderFrame } from '@bombarossa/game-core';
 import { Confetti } from './Confetti';
+import { ads } from './ads/ads';
 import { GameCanvas } from './GameCanvas';
 import { TouchControls } from './TouchControls';
 import { haptics } from './haptics';
@@ -65,6 +66,10 @@ export function Match(props: Props) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const messageKey = useRef(0);
   const chickTotal = useRef(intro?.chicks ?? 0);
+
+  useEffect(() => {
+    ads.prepare();
+  }, []);
 
   const say = useCallback((m: Omit<Message, 'key'>) => setMessage({ ...m, key: ++messageKey.current }), []);
   useEffect(() => {
@@ -150,6 +155,7 @@ export function Match(props: Props) {
           case 'gameOver':
             sounds.play(ev.winner === you ? 'win' : 'lose');
             if (ev.winner === you) haptics.success();
+            ads.matchFinished();
             onOver?.(ev.winner === you);
             break;
         }
@@ -198,11 +204,22 @@ export function Match(props: Props) {
     : loadout?.remote
       ? ({ icon: 'remote', color: POWERUP_COLORS.remote } as const)
       : null;
+  // The only place for a full-screen ad: after the result, on the way out. Never after a lost
+  // level (straight back in), and never before an online rematch (the others are waiting).
+  const adAllowed = hud?.mode !== 'adventure' || result?.won;
+  const goOn = (go: () => void) => () => {
+    if (adAllowed && !online) ads.show().then(go);
+    else go();
+  };
+  const goHome = () => {
+    onExit();
+    if (adAllowed) ads.show();
+  };
   const main =
     result?.won && onNext
-      ? ({ label: 'Devam', icon: 'next', onPress: onNext } as const)
+      ? ({ label: 'Devam', icon: 'next', onPress: goOn(onNext) } as const)
       : onRestart
-        ? ({ label: restartLabel, icon: 'again', onPress: onRestart } as const)
+        ? ({ label: restartLabel, icon: 'again', onPress: goOn(onRestart) } as const)
         : undefined;
 
   return (
@@ -252,7 +269,7 @@ export function Match(props: Props) {
       )}
       {result && (
         <>
-          <ResultCard outcome={main || !overHint ? result : { ...result, text: overHint }} main={main} onWear={(hat) => update({ hat })} onHome={onExit} />
+          <ResultCard outcome={main || !overHint ? result : { ...result, text: overHint }} main={main} onWear={(hat) => update({ hat })} onHome={goHome} />
           {result.won && <Confetti />}
         </>
       )}

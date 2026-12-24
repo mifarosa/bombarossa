@@ -98,6 +98,13 @@ class Music {
   private player: AudioPlayer | null = null;
   private current: TrackName | null = null;
   private on = true;
+  private held = false;
+
+  /** Silence while an ad is on screen. */
+  hold(held: boolean): void {
+    this.held = held;
+    this.restart();
+  }
 
   setEnabled(on: boolean): void {
     this.on = on;
@@ -115,7 +122,7 @@ class Music {
       this.player?.pause();
       this.player?.remove();
       this.player = null;
-      if (!this.on || !this.current) return;
+      if (!this.on || this.held || !this.current) return;
       this.player = createAudioPlayer(TRACKS[this.current]);
       this.player.loop = true;
       this.player.volume = TRACK_VOLUME[this.current];
