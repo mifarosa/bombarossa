@@ -53,6 +53,39 @@ export interface Bomb {
   flight: number;
 }
 
+/**
+ * clear: catch every enemy, then find the exit. rescue: lead the lost chicks to their nest.
+ * survive: last until the clock runs out. boss: put out Gümbür's fuse.
+ */
+export type Goal = 'clear' | 'rescue' | 'survive' | 'boss';
+
+/** A lost chick. Hidden while a crate covers it; once touched it trots along behind the player. */
+export interface Chick {
+  x: number;
+  y: number;
+  /** Tile it is hidden under. */
+  i: number;
+  /** Place in the line behind the player, or -1 when not following. */
+  line: number;
+}
+
+/** Gümbür, the giant bomb. Covers 3x3 cells around (x, y) while resting. */
+export interface Boss {
+  x: number;
+  y: number;
+  /** Cell it jumped off from, for drawing the arc. */
+  fromX: number;
+  fromY: number;
+  /** Pieces of fuse left. */
+  fuse: number;
+  mode: 'rest' | 'air' | 'calm';
+  /** Ticks left in this mode, and how long the mode lasts in total. */
+  timer: number;
+  span: number;
+  /** Ticks during which it can't lose another piece. */
+  hurt: number;
+}
+
 /** wander: roams. hunter: chases when it can reach you. seeper: chases straight through crates. */
 export type EnemyKind = 'wander' | 'hunter' | 'seeper';
 
@@ -66,6 +99,8 @@ export interface Enemy {
   ty: number;
   facing: Dir;
   speed: number;
+  /** Ticks until it wakes up; asleep it neither moves nor hurts. */
+  sleep: number;
 }
 
 export interface Flame {
@@ -98,12 +133,20 @@ export interface GameState {
   /** How many cells of the shrink spiral have already dropped. */
   shrunk: number;
   enemies: Enemy[];
-  /** Adventure: where the exit is. Hidden while a crate covers it. */
+  /** Adventure only from here on. Level index, mission, and how many enemies were caught. */
+  level: number;
+  goal: Goal;
+  caught: number;
+  chicks: Chick[];
+  /** Where the player has walked lately, newest first; chicks follow it. */
+  trail: Array<{ x: number; y: number }>;
+  boss: Boss | null;
+  /** Where the exit (or the nest) is. Hidden while a crate covers it. */
   exit: { x: number; y: number } | null;
-  /** Adventure: power-ups guaranteed to be under a given crate (tile index). */
+  /** Power-ups guaranteed to be under a given crate (tile index). */
   gifts: Array<{ i: number; kind: PowerUpKind }>;
   lives: number;
-  /** Adventure: ticks until the dead player comes back (0 = not waiting). */
+  /** Ticks until the dead player comes back (0 = not waiting). */
   respawnIn: number;
   over: boolean;
   winner: number | null; // player id, or null for a draw / not over

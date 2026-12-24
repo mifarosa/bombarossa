@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
-import { isNickname, randomNickname, type BotSkill } from '@bombarossa/game-core';
+import { isNickname, randomNickname, type BotSkill, type Carry } from '@bombarossa/game-core';
 import { DEFAULT_SERVER_URL } from './config';
 import { haptics } from './haptics';
 import { cartoonTheme } from './render/cartoon';
@@ -30,6 +30,8 @@ export interface Settings {
   stars: number[];
   fails: number[];
   tutorialDone: boolean;
+  /** Best power-ups collected so far; they stay with the player on every level. */
+  powers: Carry | null;
   /** Grown-ups' section: online play, and a friendly break reminder (0 = off). */
   onlineAllowed: boolean;
   breakMinutes: number;
@@ -50,6 +52,7 @@ const DEFAULTS: Settings = {
   stars: [],
   fails: [],
   tutorialDone: false,
+  powers: null,
   onlineAllowed: true,
   breakMinutes: 20,
 };

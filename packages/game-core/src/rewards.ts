@@ -1,42 +1,48 @@
-import { Carry, LEVELS } from './adventure';
+import type { Carry } from './adventure';
+import { LEVELS } from './levels';
 import { ADVENTURE_LIVES, MAX_BOMBS, MAX_RANGE, TICK_RATE } from './constants';
 import type { GameState } from './types';
 
-/** Hats are earned with stars, in this order. Index 0 is "no hat". */
+/** Hats are earned with stars; the last one is Gümbür's present. Index 0 is "no hat". */
 export const HATS = [
   { name: 'Şapkasız', stars: 0 },
   { name: 'Pervane', stars: 1 },
   { name: 'Tencere', stars: 4 },
-  { name: 'Civciv', stars: 7 },
-  { name: 'Dondurma', stars: 10 },
-  { name: 'Kaktüs', stars: 14 },
-  { name: 'Yanardağ', stars: 18 },
-  { name: 'Taç', stars: 22 },
+  { name: 'Civciv', stars: 8 },
+  { name: 'Dondurma', stars: 13 },
+  { name: 'Kaktüs', stars: 18 },
+  { name: 'Yanardağ', stars: 24 },
+  { name: 'Taç', stars: 30 },
+  { name: 'Minik Gümbür', stars: 0, boss: true },
 ] as const;
 
-export const MAX_STARS = 3;
 /** Share of the clock that must be left for the "quick" star. */
 const QUICK_SHARE = 0.4;
+/** Enemies to catch for the bonus star of a survive level. */
+export const CATCH_BONUS = 5;
 
 export interface StarCard {
   done: boolean;
   unhurt: boolean;
-  quick: boolean;
+  /** Quick, or in survive levels: caught plenty. */
+  bonus: boolean;
   total: number;
 }
 
-/** One star for finishing (always), one for not losing a life, one for being quick. */
-export function starsFor(state: GameState, level: number, livesAtStart: number): StarCard {
+/** One star for finishing (always), one for not losing a life, one for being quick (or brave). */
+export function starsFor(state: GameState, livesAtStart: number): StarCard {
   const done = state.over && state.winner === 0;
   const unhurt = done && state.lives >= livesAtStart;
-  const quick = unhurt
-    ? state.timeLeft >= LEVELS[level].seconds * TICK_RATE * QUICK_SHARE
-    : done && state.tick <= LEVELS[level].seconds * TICK_RATE * (1 - QUICK_SHARE);
-  return { done, unhurt, quick, total: Number(done) + Number(unhurt) + Number(quick) };
+  const limit = LEVELS[state.level].seconds * TICK_RATE * (1 - QUICK_SHARE);
+  const bonus = done && (state.goal === 'survive' ? state.caught >= CATCH_BONUS : state.tick <= limit);
+  return { done, unhurt, bonus, total: Number(done) + Number(unhurt) + Number(bonus) };
 }
 
-export function hatsUnlocked(stars: number): number {
-  return HATS.filter((h) => h.stars <= stars).length;
+/** Indices of the hats someone with these stars per level may wear. */
+export function hatsUnlocked(stars: number[]): number[] {
+  const total = stars.reduce((a, b) => a + (b ?? 0), 0);
+  const bossDone = (stars[LEVELS.length - 1] ?? 0) > 0;
+  return HATS.flatMap((h, i) => (('boss' in h ? bossDone : h.stars <= total) ? [i] : []));
 }
 
 /**

@@ -1,42 +1,37 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { LEVELS, type EnemyKind } from '@bombarossa/game-core';
-import { lighten } from '../render/color';
-import { starPoints } from '../render/icons';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { BOSS_FUSE, LEVELS, type EnemyKind, type Level } from '@bombarossa/game-core';
+import { starPoints, type IconName } from '../render/icons';
 import type { Painter } from '../render/painter';
 import { useSettings } from '../settings';
+import { sounds } from '../sound';
 import { Foe, Hero, Icon, Moving, Stars, Still } from '../Sprite';
 import { Chunky, Screen, T } from '../ui';
 
 const STEP = 132;
-const TOP = 230;
+const TOP = 330;
 const BOTTOM = 110;
 const NODE = 88;
-const HEIGHT = TOP + BOTTOM + STEP * (LEVELS.length - 1);
+/** The last level is Gümbür himself, at the end of the fuse. */
+const NODES = LEVELS.length - 1;
+const HEIGHT = TOP + BOTTOM + STEP * (NODES - 1);
+const BOSS_CELL = 58;
+const BOSS_BOX = { width: 240, height: 260 };
 
 /** The fuse swings from side to side; `at` is a level index and may be fractional. */
 function fuseAt(at: number, width: number): { x: number; y: number } {
   return { x: width / 2 + Math.sin(at * 1.25 + 0.6) * width * 0.2, y: HEIGHT - BOTTOM - at * STEP };
 }
 
-/** Draws the fuse: burnt up to `lit`, still rope above it, and the giant bomb it leads to. */
+/** Draws the fuse: burnt up to `lit`, still rope above it, all the way to Gümbür. */
 function drawFuse(p: Painter, width: number, lit: number, ink: string, ash: string): void {
-  const last = LEVELS.length - 1;
-  const bomb = { x: width / 2, y: 96, r: 74 };
-  p.circle(bomb.x, bomb.y, bomb.r, ink);
-  p.oval(bomb.x - 26, bomb.y - 32, 18, 12, { color: '#ffffff', alpha: 0.35 });
-  for (const side of [-1, 1]) {
-    p.oval(bomb.x + side * 24, bomb.y - 2, 13, 17, '#ffffff');
-    p.circle(bomb.x + side * 24, bomb.y + 5, 7, ink);
-  }
-  p.oval(bomb.x, bomb.y + 34, 11, 14, '#ff6b81');
-  p.rrect(bomb.x - 20, bomb.y + bomb.r - 8, 40, 20, 6, lighten(ink, 0.25));
-
+  const last = NODES - 1;
+  const boots = { x: width / 2, y: BOSS_BOX.height - 6 };
   const points: Array<{ x: number; y: number; at: number }> = [];
   for (let at = -0.45; at <= last + 0.4; at += 0.045) points.push({ ...fuseAt(at, width), at });
   const from = points[points.length - 1];
   for (let k = 0.1; k <= 1.01; k += 0.1) {
-    points.push({ x: from.x + (bomb.x - from.x) * k, y: from.y + (bomb.y + bomb.r + 10 - from.y) * k, at: last + 0.5 + k });
+    points.push({ x: from.x + (boots.x - from.x) * k, y: from.y + (boots.y - from.y) * k, at: last + 0.45 + k * 0.5 });
   }
   for (const pass of ['outline', 'core'] as const) {
     points.slice(1).forEach((b, i) => {
@@ -64,20 +59,28 @@ function drawSpark(p: Painter, size: number, t: number): void {
   p.restore();
 }
 
+/** Marks levels whose task is something other than "catch them all". */
+function missionIcon(level: Level): IconName | null {
+  if (level.goal === 'rescue') return 'chick';
+  if (level.goal === 'survive') return 'shield';
+  return level.dark ? 'moon' : null;
+}
+
 export function LevelMap({ onBack, onStart }: { onBack: () => void; onStart: (level: number) => void }) {
   const { settings, starCount, theme } = useSettings();
   const { width, height } = useWindowDimensions();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const current = settings.unlockedLevel;
   const finished = (settings.stars[LEVELS.length - 1] ?? 0) > 0;
-  const lit = finished ? LEVELS.length + 1 : current + 0.42;
-  const here = fuseAt(current, width);
+  const bossUp = current >= NODES;
+  const lit = finished ? LEVELS.length + 1 : bossUp ? NODES - 0.1 : current + 0.42;
+  const here = bossUp ? { x: width / 2, y: BOSS_BOX.height - 70 } : fuseAt(current, width);
   // The spark sits just past the current level, where the rope is still whole.
-  const spark = finished ? { x: width / 2, y: 182 } : fuseAt(current + 0.42, width);
+  const spark = bossUp ? { x: width / 2, y: BOSS_BOX.height + 4 } : fuseAt(current + 0.42, width);
   const heroOnRight = here.x >= width / 2;
 
   useEffect(() => {
-    scroll.current?.scrollTo({ y: fuseAt(current, width).y - height * 0.5, animated: false });
+    scroll.current?.scrollTo({ y: Math.max(0, here.y - height * 0.5), animated: false });
   }, []);
 
   return (
@@ -102,7 +105,7 @@ export function LevelMap({ onBack, onStart }: { onBack: () => void; onStart: (le
             style={StyleSheet.absoluteFill}
             draw={(p) => drawFuse(p, width, lit, theme.ui.ink, theme.id === 'cartoon' ? '#b97f10' : '#6d64a8')}
           />
-          {LEVELS.map((level, i) => {
+          {LEVELS.slice(0, NODES).map((level, i) => {
             const { x, y } = fuseAt(i, width);
             const locked = i > current;
             const isCurrent = i === current && !finished;
@@ -142,8 +145,9 @@ export function LevelMap({ onBack, onStart }: { onBack: () => void; onStart: (le
                   {!locked && !isCurrent ? (
                     <Stars count={settings.stars[i] ?? 0} size={30} />
                   ) : (
-                    <View style={{ flexDirection: 'row' }}>
-                      {foes.map(([kind]) => (
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      {missionIcon(level) && <Icon name={missionIcon(level)!} size={38} color={theme.ui.text} detail={theme.ui.bg} />}
+                      {foes.slice(0, 2).map(([kind]) => (
                         <Foe key={kind} kind={kind} size={42} />
                       ))}
                     </View>
@@ -152,9 +156,36 @@ export function LevelMap({ onBack, onStart }: { onBack: () => void; onStart: (le
               </View>
             );
           })}
-          <Moving width={56} height={56} draw={(p, t) => drawSpark(p, 56, t)} style={{ position: 'absolute', left: spark.x - 28, top: spark.y - 28 }} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bossUp ? 'Son bölüm, Gümbür' : 'Gümbür uyuyor'}
+            onPress={() => {
+              sounds.play(bossUp ? 'thud' : 'boing');
+              if (bossUp) onStart(LEVELS.length - 1);
+            }}
+            style={{ position: 'absolute', top: 0, left: width / 2 - BOSS_BOX.width / 2 }}
+          >
+            <Moving
+              {...BOSS_BOX}
+              draw={(p, t) =>
+                theme.drawBoss(
+                  p,
+                  { x: BOSS_BOX.width / 2 / BOSS_CELL, y: 2.95, z: 0, fuse: finished ? 0 : BOSS_FUSE, mode: finished ? 'calm' : 'rest', hurt: false, landing: null },
+                  t,
+                  { cell: BOSS_CELL, quality: 2 },
+                  !bossUp,
+                )
+              }
+            />
+          </Pressable>
+          {bossUp && finished && (
+            <View pointerEvents="none" style={{ position: 'absolute', top: 8, right: 14 }}>
+              <Stars count={settings.stars[LEVELS.length - 1] ?? 0} size={30} />
+            </View>
+          )}
+          {!finished && <Moving width={56} height={56} draw={(p, t) => drawSpark(p, 56, t)} style={{ position: 'absolute', left: spark.x - 28, top: spark.y - 28 }} />}
           {!finished && (
-            <Hero size={74} hat={settings.hat} happy animate style={{ position: 'absolute', left: heroOnRight ? here.x + NODE * 0.36 : here.x - NODE * 0.36 - 74, top: here.y - 66 }} />
+            <Hero size={74} hat={settings.hat} happy animate style={{ position: 'absolute', left: bossUp ? width / 2 + 78 : heroOnRight ? here.x + NODE * 0.36 : here.x - NODE * 0.36 - 74, top: here.y - 66 }} />
           )}
         </View>
       </ScrollView>

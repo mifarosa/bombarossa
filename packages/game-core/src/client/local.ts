@@ -114,7 +114,7 @@ export class LocalGame implements GameSource {
     });
     const prevEnemies = new Map(this.prev.enemies.map((e) => [e.id, e]));
     return {
-      ...worldPart(s, 0),
+      ...worldPart(s, 0, alpha - 1),
       tilesVersion: this.tilesVersion,
       players: s.players.map((p, i) => {
         const before = this.prev.players[i];
@@ -136,6 +136,7 @@ export class LocalGame implements GameSource {
         kind: e.kind,
         ...between(prevEnemies.get(e.id) ?? e, e),
         facing: e.facing,
+        sleep: e.sleep / 45,
       })),
       timeMs: nowMs,
     };

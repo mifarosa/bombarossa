@@ -1,5 +1,5 @@
 import { cellOf } from './grid';
-import { isExitOpen } from './game';
+import { isExitOpen } from './missions';
 import { isShrinking } from './shrink';
 import { EnemyKind, GameState, PowerUpKind, Tile } from './types';
 
@@ -11,6 +11,10 @@ export type GameEvent =
   | { type: 'playerDied'; playerId: number; x: number; y: number }
   | { type: 'playerRespawned'; playerId: number }
   | { type: 'enemyDied'; kind: EnemyKind; x: number; y: number }
+  | { type: 'enemyArrived'; x: number; y: number }
+  | { type: 'chickFound'; found: number; total: number; x: number; y: number }
+  | { type: 'bossLanded'; x: number; y: number }
+  | { type: 'bossHit'; left: number; x: number; y: number }
   | { type: 'exitOpened'; x: number; y: number }
   | { type: 'wallFell'; x: number; y: number }
   | { type: 'shrinkStarted' }
@@ -57,6 +61,19 @@ export function diffEvents(prev: GameState, next: GameState): GameEvent[] {
     if (!next.enemies.some((n) => n.id === e.id)) {
       events.push({ type: 'enemyDied', kind: e.kind, x: cellOf(e.x), y: cellOf(e.y) });
     }
+  }
+  for (const e of next.enemies) {
+    if (!prev.enemies.some((o) => o.id === e.id)) events.push({ type: 'enemyArrived', x: cellOf(e.x), y: cellOf(e.y) });
+  }
+  next.chicks.forEach((c, i) => {
+    if (c.line < 0 || prev.chicks[i].line >= 0) return;
+    const found = next.chicks.filter((o) => o.line >= 0).length;
+    events.push({ type: 'chickFound', found, total: next.chicks.length, x: cellOf(c.x), y: cellOf(c.y) });
+  });
+  if (prev.boss && next.boss) {
+    const { x, y, fuse, mode } = next.boss;
+    if (prev.boss.mode === 'air' && mode === 'rest') events.push({ type: 'bossLanded', x, y });
+    if (fuse < prev.boss.fuse) events.push({ type: 'bossHit', left: fuse, x, y });
   }
   if (next.exit && !isExitOpen(prev) && isExitOpen(next)) events.push({ type: 'exitOpened', ...next.exit });
   if (!isShrinking(prev) && isShrinking(next)) events.push({ type: 'shrinkStarted' });

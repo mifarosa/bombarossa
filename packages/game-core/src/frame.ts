@@ -1,8 +1,9 @@
 import { KICK_SPEED, THROW_TICKS, TICK_RATE, UNIT } from './constants';
-import { isExitOpen } from './game';
-import { DIRS, tileAt } from './grid';
+import { LEVELS } from './levels';
+import { isChickHidden, isExitOpen } from './missions';
+import { DIRS, bombAt, cellOf, tileAt } from './grid';
 import { doomedCells, isShrinking } from './shrink';
-import { Bomb, Dir, EnemyKind, Flame, GameMode, GameState, PowerUp, Tile } from './types';
+import { Bomb, Dir, EnemyKind, Flame, GameMode, GameState, Goal, PowerUp, Tile } from './types';
 
 export interface RenderPlayer {
   id: number;
@@ -38,6 +39,29 @@ export interface RenderEnemy {
   x: number;
   y: number;
   facing: Dir;
+  /** 0 when awake, otherwise how much of its nap is left (1..0). */
+  sleep: number;
+}
+
+export interface RenderChick {
+  x: number;
+  y: number;
+  following: boolean;
+  /** Ducks into its shell while there is fire around. */
+  inShell: boolean;
+}
+
+export interface RenderBoss {
+  /** Centre in cells. */
+  x: number;
+  y: number;
+  /** Height above the ground in cells. */
+  z: number;
+  fuse: number;
+  mode: 'rest' | 'air' | 'calm';
+  hurt: boolean;
+  /** Middle cell of the spot it is about to land on. */
+  landing: { x: number; y: number } | null;
 }
 
 /** What the local player currently carries, for the HUD. */
@@ -48,6 +72,8 @@ export interface Loadout {
   kick: boolean;
   throw: boolean;
   remote: boolean;
+  /** There is a bomb the player could throw right now. */
+  bombAtHand: boolean;
 }
 
 /** Everything a renderer needs to draw one frame. */
@@ -68,6 +94,10 @@ export interface RenderFrame {
   /** Cells about to be crushed by falling walls, soonest first. */
   doomed: Array<[number, number]>;
   mode: GameMode;
+  goal: Goal;
+  dark: boolean;
+  chicks: RenderChick[];
+  boss: RenderBoss | null;
   shrinking: boolean;
   /** Whole seconds left, or null without a clock. */
   secondsLeft: number | null;
@@ -96,11 +126,41 @@ export function renderBomb(b: Bomb, ahead: number): RenderBomb {
   return { ...base, x: b.x + dx * off, y: b.y + dy * off, z: 0 };
 }
 
+function renderChicks(s: GameState): RenderChick[] {
+  return s.chicks
+    .filter((c) => c.line >= 0 || !isChickHidden(s, c.i))
+    .map((c) => ({
+      x: c.x / UNIT,
+      y: c.y / UNIT,
+      following: c.line >= 0,
+      inShell: s.flames.some((f) => f.x === cellOf(c.x) && f.y === cellOf(c.y)),
+    }));
+}
+
+function renderBoss(s: GameState, ahead: number): RenderBoss | null {
+  const b = s.boss;
+  if (!b) return null;
+  const { fuse, mode } = b;
+  const base = { fuse, mode, hurt: b.hurt > 0 };
+  if (mode !== 'air') return { ...base, x: b.x + 0.5, y: b.y + 0.5, z: 0, landing: null };
+  const k = Math.min(1, Math.max(0, 1 - (b.timer - ahead) / b.span));
+  return {
+    ...base,
+    x: b.fromX + (b.x - b.fromX) * k + 0.5,
+    y: b.fromY + (b.y - b.fromY) * k + 0.5,
+    z: 4 * k * (1 - k) * 2.2,
+    landing: { x: b.x, y: b.y },
+  };
+}
+
 type WorldPart = Omit<RenderFrame, 'players' | 'bombs' | 'enemies' | 'tilesVersion' | 'timeMs'>;
 
 /** The parts of a frame that come straight from the state, shared by local and online games. */
-export function worldPart(s: GameState, you: number): WorldPart {
-  const { maxBombs, range, speed, kick, throw: canThrow, remote } = s.players[you];
+export function worldPart(s: GameState, you: number, ahead = 0): WorldPart {
+  const me = s.players[you];
+  const { maxBombs, range, speed, kick, throw: canThrow, remote } = me;
+  const [mx, my] = [cellOf(me.x), cellOf(me.y)];
+  const [fx, fy] = DIRS[me.facing];
   const uncovered = s.exit && tileAt(s, s.exit.x, s.exit.y) === Tile.Empty;
   return {
     tick: s.tick,
@@ -115,7 +175,11 @@ export function worldPart(s: GameState, you: number): WorldPart {
     shrinking: isShrinking(s),
     secondsLeft: s.timeLeft < 0 ? null : Math.ceil(s.timeLeft / TICK_RATE),
     lives: s.lives,
-    loadout: { maxBombs, range, speed, kick, throw: canThrow, remote },
+    goal: s.goal,
+    dark: s.mode === 'adventure' && !!LEVELS[s.level].dark,
+    chicks: renderChicks(s),
+    boss: renderBoss(s, ahead),
+    loadout: { maxBombs, range, speed, kick, throw: canThrow, remote, bombAtHand: !!(bombAt(s, mx, my) ?? bombAt(s, mx + fx, my + fy)) },
     over: s.over,
     winner: s.winner,
     you,

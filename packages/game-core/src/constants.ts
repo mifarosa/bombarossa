@@ -34,6 +34,13 @@ export const SHRINK_INTERVAL = 11;
 /** How many upcoming cells are shown as about to be crushed. */
 export const SHRINK_WARN = 4;
 
+/** Gümbür: pieces of fuse, seconds on the ground (longer than a bomb takes to go off), jump and recovery time. */
+export const BOSS_FUSE = 6;
+export const BOSS_REST = [160, 135, 115];
+export const BOSS_AIR = [40, 36, 32];
+export const BOSS_HURT = 45;
+export const BOSS_CALM = 80;
+
 export const ADVENTURE_LIVES = 3;
 export const RESPAWN_TICKS = 40;
 export const INVULNERABLE_TICKS = 3 * TICK_RATE;

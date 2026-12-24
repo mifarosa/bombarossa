@@ -179,6 +179,7 @@ function destroyBlock(state: GameState, x: number, y: number): void {
   const i = idx(state.width, x, y);
   state.tiles[i] = Tile.Empty;
   if (state.exit && state.exit.x === x && state.exit.y === y) return; // the exit was under this one
+  if (state.chicks.some((c) => c.i === i)) return; // a chick was hiding here
   const gift = state.gifts.find((g) => g.i === i);
   if (gift) {
     state.powerUps.push({ x, y, kind: gift.kind });

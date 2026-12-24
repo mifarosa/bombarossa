@@ -5,10 +5,13 @@ import {
   type Dir,
   type PowerUpKind,
   type RenderBomb,
+  type RenderBoss,
+  type RenderChick,
   type RenderEnemy,
   type RenderFrame,
 } from '@bombarossa/game-core';
 import { darken, lighten } from './color';
+import { drawDarkness } from './dark';
 import { drawHat } from './hats';
 import type { Painter } from './painter';
 import { ENEMY_COLORS, POWERUP_COLORS, type DrawOptions, type HeroLook, type Theme } from './theme';
@@ -290,6 +293,133 @@ function drawExit(p: Painter, exit: { x: number; y: number; open: boolean }, t: 
   p.restore();
 }
 
+/** The chicks' nest: twigs around a soft middle, glowing once everyone is there. */
+function drawNest(p: Painter, exit: { x: number; y: number; open: boolean }, t: number, o: DrawOptions): void {
+  const c = o.cell;
+  p.save();
+  p.translate((exit.x + 0.5) * c, (exit.y + 0.5) * c);
+  if (exit.open) p.circle(0, 0, c * (0.58 + 0.05 * Math.sin(t / 200)), { color: '#ffd23f', alpha: 0.55 });
+  p.oval(0, c * 0.06, c * 0.46, c * 0.38, '#9a6233');
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    p.line(Math.cos(a) * c * 0.3, c * 0.06 + Math.sin(a) * c * 0.24, Math.cos(a + 0.7) * c * 0.47, c * 0.06 + Math.sin(a + 0.7) * c * 0.38, c * 0.05, i % 2 ? '#c98a4b' : '#7d4c24');
+  }
+  p.oval(0, c * 0.06, c * 0.29, c * 0.22, '#f6dfae');
+  p.restore();
+}
+
+function drawChick(p: Painter, chick: RenderChick, i: number, t: number, o: DrawOptions): void {
+  const c = o.cell;
+  p.save();
+  p.translate(chick.x * c, chick.y * c);
+  if (o.quality > 0) p.oval(0, c * 0.32, c * 0.2, c * 0.06, { color: '#000000', alpha: 0.25 });
+  if (chick.inShell) {
+    p.oval(0, c * 0.06, c * 0.22, c * 0.27, '#fff6e0');
+    p.oval(-c * 0.07, -c * 0.04, c * 0.05, c * 0.08, '#ffffff');
+    for (const [x, y] of [[0.08, 0.08], [-0.06, 0.18], [0.02, -0.1]]) p.circle(x * c, y * c, c * 0.03, '#e8c48a');
+    p.restore();
+    return;
+  }
+  const hop = Math.abs(Math.sin(t / (chick.following ? 110 : 260) + i * 1.3)) * c * (chick.following ? 0.09 : 0.05);
+  p.line(-c * 0.06, c * 0.2, -c * 0.06, c * 0.31, c * 0.035, '#f08a24');
+  p.line(c * 0.06, c * 0.2, c * 0.06, c * 0.31, c * 0.035, '#f08a24');
+  p.translate(0, -hop);
+  p.circle(0, c * 0.04, c * 0.21, '#ffe14d');
+  p.strokeCircle(0, c * 0.04, c * 0.21, c * 0.035, '#c98f10');
+  p.oval(-c * 0.15, c * 0.07, c * 0.06, c * 0.09, '#f7c325');
+  p.oval(c * 0.15, c * 0.07, c * 0.06, c * 0.09, '#f7c325');
+  p.line(0, -c * 0.17, c * 0.03, -c * 0.25, c * 0.035, '#f08a24');
+  p.circle(-c * 0.07, 0, c * 0.03, '#2b2350');
+  p.circle(c * 0.07, 0, c * 0.03, '#2b2350');
+  p.polygon([-0.04, 0.05, 0.04, 0.05, 0, 0.12].map((v) => v * c), '#f08a24');
+  p.restore();
+}
+
+const PLUM = '#7a4b8f';
+
+/** Gümbür: a patched-up, snaggle-toothed giant with far too much rope on his head. Grumpy only because it burns. */
+function drawBoss(p: Painter, b: RenderBoss, t: number, o: DrawOptions, asleep = false): void {
+  const c = o.cell;
+  const calm = b.mode === 'calm' || asleep;
+  const ink = '#2b2350';
+  const body = b.hurt && !calm ? '#a868c2' : calm ? '#8a62a0' : PLUM;
+  if (b.landing) {
+    // where he is about to come down
+    const x = (b.landing.x + 0.5) * c;
+    const y = (b.landing.y + 0.5) * c;
+    p.rrect(x - c * 1.5, y - c * 1.5, c * 3, c * 3, c * 0.4, { color: '#ff3b5c', alpha: 0.28 + 0.12 * Math.sin(t / 90) });
+    p.oval(x, y + c * 0.5, c * 1.1, c * 0.6, { color: '#000000', alpha: 0.35 });
+  } else {
+    p.oval(b.x * c, (b.y + 1.22) * c, c * 1.15, c * 0.28, { color: '#000000', alpha: 0.28 });
+  }
+  const breathe = b.mode === 'air' ? 1.04 : 1 + 0.025 * Math.sin(t / (calm ? 600 : 230));
+  p.save();
+  p.translate(b.x * c, (b.y - b.z) * c);
+  p.scale(2 - breathe, breathe);
+
+  // stubby boots
+  for (const side of [-1, 1]) p.rrect(side * c * 0.55 - c * 0.3, c * 0.95, c * 0.6, c * 0.36, c * 0.16, '#4c3560');
+  // body with a dent-proof belly band
+  const r = c * 1.18;
+  p.circle(0, 0, r, o.quality > 0 ? { linear: { x0: 0, y0: -r, x1: 0, y1: r, c0: lighten(body, 0.22), c1: darken(body, 0.18) } } : body);
+  p.strokeCircle(0, 0, r, c * 0.09, ink);
+  p.oval(-c * 0.5, -c * 0.62, c * 0.3, c * 0.17, { color: '#ffffff', alpha: 0.25 });
+  // patch
+  p.save();
+  p.translate(c * 0.66, c * 0.5);
+  p.rotate(18);
+  p.rrect(-c * 0.22, -c * 0.19, c * 0.44, c * 0.38, c * 0.05, '#e8a457');
+  for (const [x0, y0, x1, y1] of [[-0.27, -0.1, -0.16, -0.1], [-0.27, 0.08, -0.16, 0.08], [0.16, -0.1, 0.27, -0.1], [0.16, 0.08, 0.27, 0.08]]) p.line(x0 * c, y0 * c, x1 * c, y1 * c, c * 0.045, ink);
+  p.restore();
+
+  // face
+  for (const side of [-1, 1]) {
+    const ex = side * c * 0.4;
+    if (calm) {
+      p.line(ex - c * 0.17, -c * 0.12, ex, -c * 0.03, c * 0.075, ink);
+      p.line(ex, -c * 0.03, ex + c * 0.17, -c * 0.12, c * 0.075, ink);
+    } else if (b.hurt) {
+      p.line(ex - side * c * 0.17, -c * 0.26, ex + side * c * 0.12, -c * 0.12, c * 0.085, ink);
+      p.line(ex - side * c * 0.17, c * 0.02, ex + side * c * 0.12, -c * 0.12, c * 0.085, ink);
+    } else {
+      p.oval(ex, -c * 0.12, c * 0.21, c * 0.25, '#ffffff');
+      p.circle(ex - side * c * 0.03, -c * 0.06, c * 0.1, ink);
+      p.line(ex + side * c * 0.24, -c * 0.52, ex - side * c * 0.2, -c * 0.34, c * 0.13, ink); // worried brow
+    }
+    p.circle(side * c * 0.72, c * 0.2, c * 0.13, { color: '#ff7ba0', alpha: 0.5 });
+  }
+  if (calm) {
+    p.polygon([-0.28, 0.3, 0.28, 0.3, 0.16, 0.5, 0, 0.56, -0.16, 0.5].map((v) => v * c), ink);
+  } else {
+    p.rrect(-c * 0.33, c * 0.34, c * 0.66, c * 0.24, c * 0.1, ink);
+    p.rrect(-c * 0.2, c * 0.22, c * 0.17, c * 0.24, c * 0.04, '#ffffff'); // the tooth
+  }
+
+  // cork and rope: one knot per piece of fuse that is left
+  p.rrect(-c * 0.3, -r - c * 0.16, c * 0.6, c * 0.32, c * 0.08, '#c98a4b');
+  p.strokeRRect(-c * 0.3, -r - c * 0.16, c * 0.6, c * 0.32, c * 0.08, c * 0.06, ink);
+  let [x, y] = [0, -r - c * 0.14];
+  for (let i = 0; i < b.fuse; i++) {
+    const a = -1.45 + 0.5 * i + 0.1 * Math.sin(t / 300 + i);
+    const [nx, ny] = [x + Math.cos(a) * c * 0.27, y + Math.sin(a) * c * 0.27];
+    p.line(x, y, nx, ny, c * 0.2, ink);
+    p.line(x, y, nx, ny, c * 0.12, i % 2 ? '#e39a4f' : '#fff0cf');
+    [x, y] = [nx, ny];
+  }
+  if (b.fuse > 0 && !asleep) {
+    const k = 0.85 + 0.15 * Math.sin(t / 90);
+    p.circle(x, y, c * 0.34 * k, { color: '#ff9f1a', alpha: 0.4 });
+    p.circle(x, y, c * 0.2 * k, '#ff7a2f');
+    p.circle(x, y, c * 0.11 * k, '#ffe066');
+  } else if (b.fuse === 0) {
+    for (let i = 0; i < 3; i++) {
+      const k = (t / 1500 + i / 3) % 1;
+      p.circle(x + Math.sin(k * 6) * c * 0.1, y - k * c * 0.8, c * (0.09 + 0.1 * k), { color: '#ffffff', alpha: 0.7 * (1 - k) });
+    }
+  }
+  p.restore();
+}
+
 function drawDoomed(p: Painter, f: RenderFrame, o: DrawOptions): void {
   const c = o.cell;
   f.doomed.forEach(([x, y], i) => {
@@ -314,6 +444,7 @@ function drawEnemy(p: Painter, e: RenderEnemy, t: number, o: DrawOptions): void 
   const phase = t / 130 + e.id * 2;
   p.save();
   p.translate(e.x * c, e.y * c);
+  if (e.sleep > 0) p.scale(1.2 - e.sleep * 0.7, 1 - e.sleep * 0.7); // popping up
   if (o.quality > 0) p.oval(0, c * 0.4, c * 0.28, c * 0.08, { color: '#000000', alpha: 0.25 });
 
   if (e.kind === 'wander') {
@@ -356,12 +487,14 @@ function drawEnemy(p: Painter, e: RenderEnemy, t: number, o: DrawOptions): void 
 
 function drawDynamic(p: Painter, f: RenderFrame, o: DrawOptions): void {
   const t = f.timeMs;
-  if (f.exit) drawExit(p, f.exit, t, o);
+  if (f.exit) (f.goal === 'rescue' ? drawNest : drawExit)(p, f.exit, t, o);
   drawDoomed(p, f, o);
   for (const u of f.powerUps) drawPowerUp(p, u.x, u.y, u.kind, t, o);
   for (const b of f.bombs) if (b.z === 0) drawBomb(p, b, t, o);
   drawFlames(p, f, o);
+  f.chicks.forEach((chick, i) => drawChick(p, chick, i, t, o));
   for (const e of f.enemies) drawEnemy(p, e, t, o);
+  if (f.boss && f.boss.mode !== 'air') drawBoss(p, f.boss, t, o);
   const order = f.players.filter((pl) => pl.alive).sort((a, b) => a.y - b.y);
   for (const pl of order) {
     if (pl.shielded && Math.floor(t / 180) % 2 === 0) continue; // blink while nothing can hurt them
@@ -370,7 +503,9 @@ function drawDynamic(p: Painter, f: RenderFrame, o: DrawOptions): void {
     drawHero(p, look, pl.x, pl.y, t, o);
     if (pl.id === f.you) drawYouMarker(p, pl.x, pl.y, pl.hat, t, o.cell);
   }
+  if (f.boss?.mode === 'air') drawBoss(p, f.boss, t, o);
   for (const b of f.bombs) if (b.z > 0) drawBomb(p, b, t, o);
+  drawDarkness(p, f, o.cell);
 }
 
 export const cartoonTheme: Theme = {
@@ -398,5 +533,6 @@ export const cartoonTheme: Theme = {
   drawStatic,
   drawDynamic,
   drawHero,
-  drawFoe: (p, kind, x, y, t, o) => drawEnemy(p, { id: 0, kind, x, y, facing: 'down' }, t, o),
+  drawBoss,
+  drawFoe: (p, kind, x, y, t, o) => drawEnemy(p, { id: 0, kind, x, y, facing: 'down', sleep: 0 }, t, o),
 };

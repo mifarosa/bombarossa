@@ -5,10 +5,13 @@ import {
   type EnemyKind,
   type PowerUpKind,
   type RenderBomb,
+  type RenderBoss,
+  type RenderChick,
   type RenderEnemy,
   type RenderFrame,
 } from '@bombarossa/game-core';
 import { darken, lighten } from './color';
+import { drawDarkness } from './dark';
 import { PIXEL_HATS } from './hats';
 import type { Painter } from './painter';
 import { ENEMY_COLORS, POWERUP_COLORS, type DrawOptions, type HeroLook, type Theme } from './theme';
@@ -298,7 +301,9 @@ function drawEnemy(p: Painter, e: RenderEnemy, t: number, o: DrawOptions): void 
   const color = ENEMY_COLORS[e.kind];
   const pal = { c: color, l: lighten(color, 0.4), k: darken(color, 0.65), w: '#ffffff', s: '#9aa1b5' };
   const frame = Math.floor(t / 170 + e.id) % 2;
-  sprite(p, ox, oy, u, ENEMY_ROWS[e.kind][frame], pal, e.facing === 'left');
+  // newcomers rise out of the floor
+  const shown = ENEMY_ROWS[e.kind][frame].slice(0, Math.ceil(N * (1 - e.sleep)));
+  sprite(p, ox, oy + (N - shown.length) * u, u, shown, pal, e.facing === 'left');
 }
 
 function drawExit(p: Painter, exit: { x: number; y: number; open: boolean }, t: number, o: DrawOptions): void {
@@ -317,10 +322,84 @@ function drawExit(p: Painter, exit: { x: number; y: number; open: boolean }, t: 
   }
 }
 
+const CHICK_ROWS = ['............', '............', '............', '............', '.....oo.....', '....yyyy....', '...yyyyyy...', '...ykyyky...', '..dyyooyyd..', '...yyyyyy...', '....yyyy....', '....o..o....'];
+const EGG_ROWS = ['............', '............', '............', '.....ww.....', '....wwww....', '...wwwwww...', '...wwtwww...', '..wwwwwwww..', '..wtwwwtww..', '..wwwwwwww..', '...wwwwww...', '............'];
+const CHICK_PAL = { y: '#ffe14d', d: '#f7c325', o: '#f08a24', k: '#14121f', w: '#fff6e0', t: '#e8c48a' };
+
+function drawChick(p: Painter, chick: RenderChick, i: number, t: number, o: DrawOptions): void {
+  const u = o.cell / N;
+  const hop = !chick.inShell && Math.floor(t / (chick.following ? 130 : 300) + i) % 2 === 0 ? 1 : 0;
+  sprite(p, Math.round((chick.x - 0.5) * o.cell), Math.round((chick.y - 0.5) * o.cell - hop * u), u, chick.inShell ? EGG_ROWS : CHICK_ROWS, CHICK_PAL);
+}
+
+function drawNest(p: Painter, exit: { x: number; y: number; open: boolean }, t: number, o: DrawOptions): void {
+  const u = o.cell / N;
+  const ox = exit.x * o.cell;
+  const oy = exit.y * o.cell;
+  if (exit.open && Math.floor(t / 300) % 2 === 0) px(p, ox, oy, u, -1, 0, 14, 12, '#ffd23f');
+  px(p, ox, oy, u, 1, 3, 10, 8, '#7d4c24');
+  px(p, ox, oy, u, 0, 5, 12, 4, '#9a6233');
+  px(p, ox, oy, u, 3, 4, 6, 5, '#f6dfae');
+  for (const [x, y] of [[1, 4], [9, 4], [0, 7], [10, 7], [4, 10], [7, 2]]) px(p, ox, oy, u, x, y, 2, 1, '#c98a4b');
+}
+
+/** Half widths of Gümbür's hull, top to bottom. */
+const HULL = [6, 9, 11, 13, 14, 15, 15, 15, 15, 14, 13, 11, 9, 6];
+
+/** Gümbür as a 36-pixel robot-age monument: riveted plum hull, one tooth, a rope of fuse blocks. */
+function drawBoss(p: Painter, b: RenderBoss, t: number, o: DrawOptions, asleep = false): void {
+  const c = o.cell;
+  const u = c / N;
+  const calm = b.mode === 'calm' || asleep;
+  if (b.landing && (Math.floor(t / 180) % 2 === 0 || b.z < 0.8)) px(p, (b.landing.x - 1) * c, (b.landing.y - 1) * c, u, 1, 1, 34, 34, '#a32a4a');
+  const ox = Math.round((b.x - 1.5) * c);
+  const oy = Math.round((b.y - 1.5 - b.z) * c);
+  const rect = (x: number, y: number, w: number, h: number, color: string) => px(p, ox, oy, u, x, y, w, h, color);
+  const hull = b.hurt && !calm ? '#a868c2' : '#7a4b8f';
+  const ink = '#14121f';
+  rect(6, 31, 9, 5, '#4c3560');
+  rect(21, 31, 9, 5, '#4c3560');
+  // the hull, one row at a time
+  for (let y = 0; y < 28; y += 2) {
+    const half = HULL[y / 2];
+    rect(18 - half - 1, 5 + y, half * 2 + 2, 2, ink);
+    rect(18 - half + 1, 5 + y, half * 2 - 2, 2, y < 5 ? lighten(hull, 0.25) : y > 21 ? darken(hull, 0.25) : hull);
+  }
+  rect(24, 22, 6, 5, '#e8a457');
+  for (const [x, y] of [[23, 23], [30, 23], [23, 25], [30, 25]]) rect(x, y, 1, 1, ink);
+  for (const x of [10, 21]) {
+    if (calm) {
+      rect(x, 17, 5, 1, ink);
+      rect(x + 1, 18, 3, 1, ink);
+    } else if (b.hurt) {
+      rect(x, 15, 2, 2, ink);
+      rect(x + 3, 15, 2, 2, ink);
+      rect(x + 1, 17, 3, 1, ink);
+      rect(x, 18, 2, 2, ink);
+      rect(x + 3, 18, 2, 2, ink);
+    } else {
+      rect(x, 14, 5, 6, '#8dfcff');
+      rect(x + (x === 10 ? 2 : 1), 16, 2, 3, ink);
+      rect(x, 13, 5, 1, ink);
+    }
+  }
+  rect(12, 24, 11, calm ? 2 : 3, ink);
+  if (!calm) rect(14, 22, 3, 3, '#ffffff');
+  // cork, then a block of rope per piece of fuse
+  rect(14, 2, 8, 4, '#c98a4b');
+  const rope: Array<[number, number]> = [[16, -1], [16, -4], [18, -7], [21, -8], [24, -7], [26, -4]];
+  rope.slice(0, b.fuse).forEach(([x, y], i) => rect(x, y, 4, 3, i % 2 ? '#e39a4f' : '#fff0cf'));
+  if (b.fuse > 0 && !asleep) {
+    const [x, y] = rope[Math.min(b.fuse, rope.length) - 1];
+    rect(x, y - 3, 4, 4, '#ff7a2f');
+    rect(x + 1, y - 2, 2, 2, Math.floor(t / 180) % 2 ? '#ffe066' : '#ffffff');
+  }
+}
+
 function drawDynamic(p: Painter, f: RenderFrame, o: DrawOptions): void {
   const t = f.timeMs;
   const u = o.cell / N;
-  if (f.exit) drawExit(p, f.exit, t, o);
+  if (f.exit) (f.goal === 'rescue' ? drawNest : drawExit)(p, f.exit, t, o);
   f.doomed.forEach(([x, y], i) => {
     if (i > 0 && Math.floor(t / 180) % 2 === 0) return; // the next one stays lit, the rest blink
     px(p, x * o.cell, y * o.cell, u, 1, 1, N - 2, N - 2, i === 0 ? '#ff3b5c' : '#a32a4a');
@@ -328,14 +407,18 @@ function drawDynamic(p: Painter, f: RenderFrame, o: DrawOptions): void {
   for (const up of f.powerUps) drawPowerUp(p, up.x, up.y, up.kind, t, o);
   for (const b of f.bombs) if (b.z === 0) drawBomb(p, b, t, o);
   for (const fl of f.flames) drawFlame(p, fl.x, fl.y, fl.ttl, t, o);
+  f.chicks.forEach((chick, i) => drawChick(p, chick, i, t, o));
   for (const e of f.enemies) drawEnemy(p, e, t, o);
+  if (f.boss && f.boss.mode !== 'air') drawBoss(p, f.boss, t, o);
   const order = f.players.filter((pl) => pl.alive).sort((a, b) => a.y - b.y);
   for (const pl of order) {
     if (pl.shielded && Math.floor(t / 180) % 2 === 0) continue; // blink while nothing can hurt them
     drawHero(p, { color: PLAYER_COLORS[pl.id % PLAYER_COLORS.length], hat: pl.hat, facing: pl.facing, moving: pl.moving }, pl.x, pl.y, t, o);
     if (pl.id === f.you) drawYouMarker(p, pl.x, pl.y, pl.hat, t, o);
   }
+  if (f.boss?.mode === 'air') drawBoss(p, f.boss, t, o);
   for (const b of f.bombs) if (b.z > 0) drawBomb(p, b, t, o);
+  drawDarkness(p, f, o.cell);
 }
 
 export const classicTheme: Theme = {
@@ -363,5 +446,6 @@ export const classicTheme: Theme = {
   drawStatic,
   drawDynamic,
   drawHero,
-  drawFoe: (p, kind, x, y, t, o) => drawEnemy(p, { id: 0, kind, x, y, facing: 'down' }, t, o),
+  drawBoss,
+  drawFoe: (p, kind, x, y, t, o) => drawEnemy(p, { id: 0, kind, x, y, facing: 'down', sleep: 0 }, t, o),
 };

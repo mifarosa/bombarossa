@@ -16,11 +16,13 @@ import {
   spawnsFor,
 } from './constants';
 import { explodeDueBombs, moveBombs, placeBomb, tryKick, useAction } from './bombs';
+import { burnFuse, moveBoss, touchesBoss } from './boss';
 import { burnEnemies, moveEnemies, touchesEnemy } from './enemies';
-import { DIRS, cellOf, centerOf, isInCell, isSolid, overlapsCell, tileAt } from './grid';
+import { DIRS, cellOf, centerOf, isInCell, isSolid, overlapsCell } from './grid';
 import { generateTiles } from './map';
+import { isExitOpen, leadChicks, sendWave } from './missions';
 import { shrinkArena } from './shrink';
-import { Dir, GameState, Input, NO_INPUT, Player, Tile } from './types';
+import { Dir, GameState, Input, NO_INPUT, Player } from './types';
 
 export function createPlayer(id: number, x: number, y: number): Player {
   return {
@@ -57,6 +59,12 @@ export function blankState(width: number, height: number, tiles: number[], rng: 
     timeLeft: -1,
     shrunk: 0,
     enemies: [],
+    level: 0,
+    goal: 'clear',
+    caught: 0,
+    chicks: [],
+    trail: [],
+    boss: null,
     exit: null,
     gifts: [],
     lives: 0,
@@ -185,6 +193,7 @@ export function step(state: GameState, inputs: Record<number, Input> = {}): Game
     collectPowerUp(state, p);
   }
   moveEnemies(state);
+  moveBoss(state);
   moveBombs(state);
 
   // Age existing flames before new ones are created this tick.
@@ -196,6 +205,7 @@ export function step(state: GameState, inputs: Record<number, Input> = {}): Game
   shrinkArena(state);
 
   burnEnemies(state);
+  burnFuse(state);
   for (const p of state.players) {
     if (p.alive && p.shield === 0 && isHurt(state, p)) kill(p);
   }
@@ -206,7 +216,7 @@ export function step(state: GameState, inputs: Record<number, Input> = {}): Game
 }
 
 function isHurt(state: GameState, p: Player): boolean {
-  return state.flames.some((f) => isInCell(p, f.x, f.y)) || touchesEnemy(state, p);
+  return state.flames.some((f) => isInCell(p, f.x, f.y)) || touchesEnemy(state, p) || touchesBoss(state, p);
 }
 
 function kill(p: Player): void {
@@ -232,26 +242,29 @@ function checkLastStanding(state: GameState): void {
   }
 }
 
-/** Adventure: the exit works once it is uncovered and no enemy is left. */
-export function isExitOpen(state: GameState): boolean {
-  return !!state.exit && state.enemies.length === 0 && tileAt(state, state.exit.x, state.exit.y) === Tile.Empty;
+function updateAdventure(state: GameState): void {
+  if (state.over) return; // the boss calmed down this tick
+  const p = state.players[0];
+  if (state.goal === 'survive') {
+    if (state.timeLeft === 0) return finish(state, p.id);
+    sendWave(state);
+  } else if (state.timeLeft === 0 && p.alive && state.boss?.mode !== 'calm') {
+    kill(p);
+  }
+  if (!p.alive) return loseLifeAndRespawn(state, p);
+  leadChicks(state, p);
+  if (isExitOpen(state) && isInCell(p, state.exit!.x, state.exit!.y)) finish(state, p.id);
 }
 
-function updateAdventure(state: GameState): void {
-  const p = state.players[0];
-  if (state.timeLeft === 0 && p.alive) kill(p);
-  if (!p.alive) {
-    loseLifeAndRespawn(state, p);
-  } else if (isExitOpen(state) && isInCell(p, state.exit!.x, state.exit!.y)) {
-    state.over = true;
-    state.winner = p.id;
-  }
+function finish(state: GameState, winner: number | null): void {
+  state.over = true;
+  state.winner = winner;
 }
 
 function loseLifeAndRespawn(state: GameState, p: Player): void {
   if (state.respawnIn === 0) {
     state.lives--;
-    if (state.lives <= 0) state.over = true;
+    if (state.lives <= 0) finish(state, null);
     else state.respawnIn = RESPAWN_TICKS;
     return;
   }
@@ -262,6 +275,7 @@ function loseLifeAndRespawn(state: GameState, p: Player): void {
   p.alive = true;
   p.facing = 'down';
   p.shield = INVULNERABLE_TICKS;
+  state.trail = []; // the chicks hop straight back to the player
   // Dying to the clock hands out a second, shorter one.
   if (state.timeLeft === 0) state.timeLeft = BATTLE_TICKS / 2;
 }
@@ -277,5 +291,8 @@ export function cloneState(s: GameState): GameState {
     powerUps: s.powerUps.map((u) => ({ ...u })),
     enemies: s.enemies.map((e) => ({ ...e })),
     gifts: s.gifts.slice(),
+    chicks: s.chicks.map((c) => ({ ...c })),
+    trail: s.trail.slice(),
+    boss: s.boss && { ...s.boss },
   };
 }

@@ -9,6 +9,7 @@ import { TouchControls } from './TouchControls';
 import { haptics } from './haptics';
 import { Coach, type CoachStep } from './match/Coach';
 import { Hud, type HudState } from './match/Hud';
+import { MissionCard, type Mission } from './match/MissionCard';
 import { ResultCard, type Outcome } from './match/ResultCard';
 import { CHEERS, Shout, messageDuration, powerUpMessage, type Message } from './match/Shout';
 import { POWERUP_COLORS, type QualityLevel } from './render/theme';
@@ -37,6 +38,8 @@ interface Props {
   onNext?: () => void;
   /** Shown when there is no restart button (e.g. only the host can restart). */
   overHint?: string;
+  /** Mission card shown before the clock starts. */
+  intro?: Mission;
 }
 
 const pick = <V,>(list: V[]): V => list[Math.floor(Math.random() * list.length)];
@@ -51,15 +54,17 @@ function battleOutcome(hud: HudState, you: number): Outcome {
 /** One running match: canvas, touch controls, HUD, sound/haptics, first-time lesson and the result card. */
 export function Match(props: Props) {
   useKeepAwake();
-  const { source, onExit, onRestart, restartLabel = 'Bir daha', online, note, teach, onTaught, onOver, outcome, onNext, overHint } = props;
+  const { source, onExit, onRestart, restartLabel = 'Bir daha', online, note, teach, onTaught, onOver, outcome, onNext, overHint, intro } = props;
   const { settings, theme, calm, update } = useSettings();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [hud, setHud] = useState<HudState | null>(null);
   const [paused, setPaused] = useState(false);
+  const [briefing, setBriefing] = useState(!!intro);
   const [message, setMessage] = useState<Message | null>(null);
   const [lesson, setLesson] = useState<CoachStep | null>(teach ? 'move' : null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const messageKey = useRef(0);
+  const chickTotal = useRef(intro?.chicks ?? 0);
 
   const say = useCallback((m: Omit<Message, 'key'>) => setMessage({ ...m, key: ++messageKey.current }), []);
   useEffect(() => {
@@ -115,7 +120,25 @@ export function Match(props: Props) {
           case 'exitOpened':
             sounds.play('exit');
             haptics.success();
-            say({ text: 'Kapı açıldı, içine koş!', icon: 'door', color: '#43a35f' });
+            if (frame.goal === 'rescue') say({ text: 'Hepsi burada! Yuvaya götür!', icon: 'chick' });
+            else say({ text: 'Kapı açıldı, içine koş!', icon: 'door', color: '#43a35f' });
+            break;
+          case 'chickFound':
+            sounds.play('peep');
+            haptics.light();
+            if (ev.found < ev.total) say({ text: ev.total - ev.found === 1 ? 'Cik! Bir tane kaldı.' : `Cik cik! ${ev.total - ev.found} tane kaldı.` });
+            break;
+          case 'enemyArrived':
+            sounds.play('boing', 0.5);
+            break;
+          case 'bossLanded':
+            sounds.play('thud');
+            haptics.medium();
+            break;
+          case 'bossHit':
+            sounds.play('snip');
+            haptics.success();
+            say({ text: ev.left === 0 ? 'Ohh, söndü!' : ev.left === 1 ? 'Son parça!' : 'Fitil kısaldı!' });
             break;
           case 'shrinkStarted':
             sounds.play('alarm');
@@ -133,7 +156,9 @@ export function Match(props: Props) {
       }
       if (frame.mode === 'adventure') {
         const foes = count('enemyDied');
-        if (foes > 0 && count('exitOpened') === 0) say({ text: pick(foes > 1 ? CHEERS.foes : CHEERS.foe) });
+        const quiet = count('exitOpened') + count('chickFound') + count('bossHit') > 0;
+        if (quiet) return;
+        if (foes > 0) say({ text: pick(foes > 1 ? CHEERS.foes : CHEERS.foe) });
         else if (count('blockDestroyed') >= 3 && count('powerUpTaken') === 0) say({ text: pick(CHEERS.crates) });
       }
     },
@@ -152,6 +177,9 @@ export function Match(props: Props) {
       shrinking: frame.shrinking,
       lives: frame.lives,
       foes: frame.enemies.map((e) => e.kind),
+      goal: frame.goal,
+      chicks: { found: frame.chicks.filter((c) => c.following).length, total: chickTotal.current },
+      fuse: frame.boss?.fuse ?? null,
       exitOpen: frame.exit?.open ?? false,
       loadout: frame.loadout,
       over: frame.over,
@@ -162,9 +190,12 @@ export function Match(props: Props) {
   }, []);
 
   const result = hud?.over ? (outcome ?? (hud.mode === 'adventure' ? null : battleOutcome(hud, source.you))) : null;
-  const action = hud?.loadout.throw
+  // With both abilities the button shows what it would do right now.
+  const { loadout } = hud ?? {};
+  const throws = loadout?.throw && (loadout.bombAtHand || !loadout.remote);
+  const action = throws
     ? ({ icon: 'throw', color: POWERUP_COLORS.throw } as const)
-    : hud?.loadout.remote
+    : loadout?.remote
       ? ({ icon: 'remote', color: POWERUP_COLORS.remote } as const)
       : null;
   const main =
@@ -189,7 +220,7 @@ export function Match(props: Props) {
             quality={settings.quality}
             width={box.w}
             height={box.h}
-            paused={paused && !online}
+            paused={briefing || (paused && !online)}
             calm={calm}
             onEvents={handleEvents}
             onFrame={handleFrame}
@@ -206,7 +237,8 @@ export function Match(props: Props) {
           action={action ? { ...action, onPress: source.pressAction.bind(source) } : undefined}
         />
       </View>
-      {lesson && !hud?.over && <Coach step={lesson} />}
+      {briefing && intro && <MissionCard mission={intro} onStart={() => setBriefing(false)} />}
+      {lesson && !briefing && !hud?.over && <Coach step={lesson} />}
 
       {paused && !result && (
         <Popup>

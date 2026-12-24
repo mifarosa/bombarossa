@@ -23,7 +23,7 @@ export function NicknameRow() {
 export function Hats({ onBack }: { onBack: () => void }) {
   const { settings, update, starCount, theme } = useSettings();
   const { width } = useWindowDimensions();
-  const unlocked = hatsUnlocked(starCount);
+  const unlocked = hatsUnlocked(settings.stars);
   const cell = Math.min(100, (width - 32 - 3 * 10) / 4);
   return (
     <Screen
@@ -43,11 +43,12 @@ export function Hats({ onBack }: { onBack: () => void }) {
         <NicknameRow />
         <View style={styles.grid}>
           {HATS.map((hat, i) => {
-            const locked = i >= unlocked;
+            const locked = !unlocked.includes(i);
+            const isPresent = 'boss' in hat;
             return (
               <Chunky
                 key={hat.name}
-                label={locked ? `${hat.name}, ${hat.stars} yıldızla açılır` : hat.name}
+                label={locked ? isPresent ? `${hat.name}, Gümbür verecek` : `${hat.name}, ${hat.stars} yıldızla açılır` : hat.name}
                 quiet
                 selected={settings.hat === i}
                 color={settings.hat === i ? theme.ui.secondary : locked ? theme.ui.bgDeep : theme.ui.panel}
@@ -63,17 +64,19 @@ export function Hats({ onBack }: { onBack: () => void }) {
                 <Hero size={cell * 0.7} hat={i} faded={locked} style={{ marginTop: -6 }} />
                 {locked && (
                   <View style={styles.price}>
-                    <Icon name="star" size={24} color={theme.ui.star} detail={theme.ui.ink} />
-                    <T bold size={20}>
-                      {hat.stars}
-                    </T>
+                    <Icon name={isPresent ? 'fuse' : 'star'} size={24} color={isPresent ? theme.ui.text : theme.ui.star} detail={theme.ui.ink} />
+                    {!isPresent && (
+                      <T bold size={20}>
+                        {hat.stars}
+                      </T>
+                    )}
                   </View>
                 )}
               </Chunky>
             );
           })}
         </View>
-        <T center>Macerada yıldız topla, yeni şapkalar açılsın.</T>
+        <T center>Macerada yıldız topla, yeni şapkalar açılsın. Sonuncusu Gümbür'de!</T>
       </ScrollView>
     </Screen>
   );

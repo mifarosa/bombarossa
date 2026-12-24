@@ -10,11 +10,11 @@ import { Button, Popup, T } from '../ui';
 const REASONS: Array<[keyof Omit<StarCard, 'total'>, string]> = [
   ['done', 'Bitirdin'],
   ['unhurt', 'Hiç can gitmedi'],
-  ['quick', 'Çok hızlıydın'],
+  ['bonus', 'Çok hızlıydın'],
 ];
 
 /** Stars land one after the other, each with its own sound. */
-function StarRow({ card }: { card: StarCard }) {
+function StarRow({ card, bonusText }: { card: StarCard; bonusText?: string }) {
   const { theme, calm } = useSettings();
   const pops = useRef(REASONS.map(() => new Animated.Value(calm ? 1 : 0))).current;
   useEffect(() => {
@@ -35,7 +35,7 @@ function StarRow({ card }: { card: StarCard }) {
         <Animated.View key={key} style={[styles.star, { transform: [{ scale: pops[i] }] }]}>
           <Icon name={card[key] ? 'star' : 'starEmpty'} size={i === 0 ? 76 : 64} color={card[key] ? theme.ui.star : '#e8e3f5'} detail={card[key] ? theme.ui.ink : '#b3aad0'} />
           <T size={16} center color={card[key] ? theme.ui.panelText : theme.ui.muted}>
-            {reason}
+            {key === 'bonus' ? (bonusText ?? reason) : reason}
           </T>
         </Animated.View>
       ))}
@@ -49,6 +49,8 @@ export interface Outcome {
   text?: string;
   won: boolean;
   stars?: StarCard;
+  /** What the third star was for, when it wasn't speed. */
+  bonusText?: string;
   /** Index of a hat that was unlocked just now. */
   newHat?: number;
 }
@@ -75,7 +77,7 @@ export function ResultCard({ outcome, main, onWear, onHome }: Props) {
       <T bold size={32} center color={text}>
         {outcome.title}
       </T>
-      {stars && <StarRow card={stars} />}
+      {stars && <StarRow card={stars} bonusText={outcome.bonusText} />}
       {newHat !== undefined ? (
         <View style={[styles.hat, { backgroundColor: theme.ui.star, borderColor: theme.ui.ink }]}>
           <T bold size={20} center color="#2b2350">{`Yeni şapka: ${HATS[newHat].name}!`}</T>

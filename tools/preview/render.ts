@@ -8,6 +8,7 @@ import {
   UNIT,
   HATS,
   POWERUP_KINDS,
+  LEVELS,
   SHRINK_START,
   createAdventure,
   createEnemy,
@@ -47,7 +48,7 @@ function frameFrom(s: GameState, timeMs: number): RenderFrame {
       shielded: false,
     })),
     bombs: s.bombs.map((b) => renderBomb(b, 0)),
-    enemies: s.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.x / UNIT, y: e.y / UNIT, facing: e.facing })),
+    enemies: s.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.x / UNIT, y: e.y / UNIT, facing: e.facing, sleep: e.sleep / 45 })),
     timeMs,
   };
 }
@@ -156,11 +157,26 @@ function renderEffects(theme: Theme, s: GameState, cell: number, name: string): 
   p.save_png(join(out, `${name}.png`));
 }
 
-function adventureScene(): GameState {
-  const s = createAdventure(12, 4);
-  for (let i = 0; i < 60; i++) step(s);
-  s.tiles[s.exit!.y * s.width + s.exit!.x] = Tile.Empty;
-  return s;
+/** One moment from each kind of mission. */
+function missionScenes(): Array<[string, GameState]> {
+  const rescue = createAdventure(12, 2);
+  rescue.players[0].x = 5500;
+  rescue.players[0].y = 7500;
+  rescue.trail = Array.from({ length: 30 }, (_, i) => ({ x: 5500 - Math.min(i, 8) * 170, y: 7500 - Math.max(0, i - 8) * 170 }));
+  rescue.chicks.forEach((c, i) => {
+    rescue.tiles[c.i] = Tile.Empty;
+    if (i < 2) Object.assign(c, { line: i, x: rescue.trail[(i + 1) * 5].x, y: rescue.trail[(i + 1) * 5].y });
+  });
+  const dark = createAdventure(3, 4);
+  dark.players[0].x = 5500;
+  dark.bombs.push({ id: 1, owner: 0, x: 3, y: 7, timer: 60, range: 2, pass: [], remote: false, dir: null, off: 0, air: 0, flight: 0 });
+  dark.players[0].y = 5500;
+  const boss = createAdventure(4, LEVELS.length - 1);
+  for (let i = 0; i < 200; i++) step(boss);
+  boss.flames = [{ x: boss.boss!.x + 1, y: boss.boss!.y + 1, ttl: 8 }];
+  const air = createAdventure(4, LEVELS.length - 1);
+  while (air.boss!.mode !== 'air' || air.boss!.timer > 16) step(air);
+  return [['rescue', rescue], ['dark', dark], ['boss', boss], ['air', air]];
 }
 
 function shrinkScene(): GameState {
@@ -172,7 +188,7 @@ function shrinkScene(): GameState {
 }
 
 for (const theme of [cartoonTheme, classicTheme]) {
-  renderBoard(theme, adventureScene(), 44, 2, `${theme.id}-adventure`);
+  for (const [name, scene] of missionScenes()) renderBoard(theme, scene, 36, 2, `${theme.id}-${name}`);
   renderBoard(theme, shrinkScene(), 44, 2, `${theme.id}-shrink`);
   renderEffects(theme, midGame(4, 5), 56, `${theme.id}-effects`);
   renderBoard(theme, midGame(4, 5), 56, 2, `${theme.id}-board4`);

@@ -156,6 +156,24 @@ def reward():
     return normalize(np.concatenate(parts), 0.7)
 
 
+def peep():
+    t = t_axis(0.09)
+    chirp = fade(sweep(1500, 2300, t) * env_exp(t, 12))
+    return normalize(np.concatenate([chirp, np.zeros(int(SR * 0.04)), chirp]), 0.5)
+
+
+def thud():
+    t = t_axis(0.5)
+    return normalize(fade(sweep(95, 32, t, 0.5) * env_exp(t, 7) + lowpass(rng.standard_normal(len(t)), 500) * env_exp(t, 12)), 0.95)
+
+
+def snip():
+    # a piece of fuse fizzling out
+    t = t_axis(0.45)
+    fizz = np.diff(rng.standard_normal(len(t) + 1)) * env_exp(t, 9) * 0.4
+    return normalize(fade(sweep(900, 260, t, 0.7) * env_exp(t, 8) + fizz), 0.7)
+
+
 def note(i):
     # The ten letter tiles in the menu: two octaves of a scale where any order sounds fine.
     steps = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
@@ -212,6 +230,15 @@ def music_play():
     )
 
 
+def music_boss():
+    return loop(
+        138, 8,
+        ['5-5-4-5-', '7-5-4-2-', '5-5-4-5-', '2-4-5---', '3-3-2-3-', '5-3-2-0-', '1-2-4-1-', '5---4-4-'],
+        ['5---5-5-', '5---5-5-', '5---5-5-', '4---4-4-', '3---3-3-', '3---3-3-', '4---4-4-', '4-4-4-4-'],
+        'x-x-xxx-',
+    )
+
+
 SOUNDS = {
     'place': place,
     'explosion': explosion,
@@ -231,6 +258,10 @@ SOUNDS = {
     **{f'note{i}': note(i) for i in range(10)},
     'music-menu': music_menu,
     'music-play': music_play,
+    'peep': peep,
+    'thud': thud,
+    'snip': snip,
+    'music-boss': music_boss,
 }
 
 if __name__ == '__main__':

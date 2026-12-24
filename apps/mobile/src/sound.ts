@@ -16,6 +16,9 @@ const FILES = {
   boing: require('../assets/sfx/boing.wav'),
   giggle: require('../assets/sfx/giggle.wav'),
   reward: require('../assets/sfx/reward.wav'),
+  peep: require('../assets/sfx/peep.wav'),
+  thud: require('../assets/sfx/thud.wav'),
+  snip: require('../assets/sfx/snip.wav'),
   note0: require('../assets/sfx/note0.wav'),
   note1: require('../assets/sfx/note1.wav'),
   note2: require('../assets/sfx/note2.wav'),
@@ -38,6 +41,7 @@ const POOL: Partial<Record<SoundName, number>> = {
   death: 2,
   click: 2,
   star: 3,
+  peep: 3,
   enemy: 2,
   wall: 3,
 };
@@ -83,10 +87,11 @@ class SoundBank {
 const TRACKS = {
   menu: require('../assets/sfx/music-menu.wav'),
   play: require('../assets/sfx/music-play.wav'),
+  boss: require('../assets/sfx/music-boss.wav'),
 } as const;
 
 export type TrackName = keyof typeof TRACKS;
-const TRACK_VOLUME: Record<TrackName, number> = { menu: 0.4, play: 0.25 };
+const TRACK_VOLUME: Record<TrackName, number> = { menu: 0.4, play: 0.25, boss: 0.3 };
 
 /** One looping track at a time. */
 class Music {

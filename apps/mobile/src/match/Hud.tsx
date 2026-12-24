@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import type { Loadout, RenderFrame } from '@bombarossa/game-core';
+import { BOSS_FUSE, type Loadout, type RenderFrame } from '@bombarossa/game-core';
 import type { IconName } from '../render/icons';
 import { useSettings } from '../settings';
 import { Foe, Hero, Icon } from '../Sprite';
@@ -13,6 +13,10 @@ export interface HudState {
   lives: number;
   /** Kinds of the enemies that are left. */
   foes: RenderFrame['enemies'][number]['kind'][];
+  goal: RenderFrame['goal'];
+  chicks: { found: number; total: number };
+  /** Pieces of fuse the boss has left, or null when there is no boss. */
+  fuse: number | null;
   exitOpen: boolean;
   loadout: Loadout;
   over: boolean;
@@ -33,6 +37,44 @@ function Stat({ icon, value }: { icon: IconName; value?: number }) {
           {value}
         </T>
       )}
+    </View>
+  );
+}
+
+/** Progress of a rescue, survive or boss mission. */
+function Mission({ hud }: { hud: HudState }) {
+  const { theme } = useSettings();
+  if (hud.goal === 'rescue') {
+    const { found, total } = hud.chicks;
+    return (
+      <View style={styles.row} accessible accessibilityLabel={`${total} civcivden ${found} tanesi bulundu`}>
+        {Array.from({ length: total }, (_, i) => (
+          <Icon key={i} name="chick" size={30} color={theme.ui.ink} style={i < found ? undefined : { opacity: 0.35 }} />
+        ))}
+        {hud.exitOpen && (
+          <T bold size={18} color="#ffd23f">
+            Yuvaya!
+          </T>
+        )}
+      </View>
+    );
+  }
+  if (hud.goal === 'boss') {
+    return (
+      <View style={styles.row} accessible accessibilityLabel={`Gümbür'ün fitili: ${hud.fuse ?? 0} parça`}>
+        <Icon name="fuse" size={24} color={theme.ui.playText} />
+        {Array.from({ length: BOSS_FUSE }, (_, i) => (
+          <View key={i} style={[styles.knot, { borderColor: theme.ui.ink, backgroundColor: i < (hud.fuse ?? 0) ? '#ffb45e' : '#ffffff26' }]} />
+        ))}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.row}>
+      <Icon name="shield" size={26} color={theme.ui.playText} detail={theme.ui.play} />
+      <T bold size={18} color="#ffd23f">
+        Dayan!
+      </T>
     </View>
   );
 }
@@ -71,7 +113,9 @@ export function Hud({ hud, you, note, onPause }: { hud: HudState | null; you: nu
       </View>
       {hud && (
         <View style={[styles.row, styles.second]}>
+          {adventure && hud.goal !== 'clear' && <Mission hud={hud} />}
           {adventure &&
+            hud.goal === 'clear' &&
             (hud.foes.length > 0 ? (
               <View style={styles.row} accessible accessibilityLabel={`${hud.foes.length} düşman kaldı`}>
                 {hud.foes.map((kind, i) => (
@@ -79,7 +123,7 @@ export function Hud({ hud, you, note, onPause }: { hud: HudState | null; you: nu
                 ))}
               </View>
             ) : (
-              <T bold size={18} color={theme.ui.star}>
+              <T bold size={18} color="#ffd23f">
                 {hud.exitOpen ? 'Kapı açık, koş!' : 'Kapıyı bul!'}
               </T>
             ))}
@@ -107,5 +151,6 @@ const styles = StyleSheet.create({
   middle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6 },
   rival: { borderRadius: 14, paddingHorizontal: 2, paddingBottom: 2 },
   clock: { borderWidth: 3, borderRadius: 18, paddingHorizontal: 12, minWidth: 78, height: 46, alignItems: 'center', justifyContent: 'center' },
+  knot: { width: 13, height: 18, borderRadius: 5, borderWidth: 2, marginRight: -1 },
   stat: { flexDirection: 'row', alignItems: 'center', gap: 2 },
 });

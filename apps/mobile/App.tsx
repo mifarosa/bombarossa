@@ -4,9 +4,10 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
-  ADVENTURE_LIVES,
+  CATCH_BONUS,
   LEVELS,
   LocalGame,
+  bestCarry,
   hatsUnlocked,
   starsFor,
   startingCarry,
@@ -15,6 +16,7 @@ import {
   type JoinMode,
 } from '@bombarossa/game-core';
 import { Match } from './src/Match';
+import { missionOf } from './src/match/MissionCard';
 import type { Outcome } from './src/match/ResultCard';
 import { BotSetup } from './src/screens/BotSetup';
 import { Hats } from './src/screens/Hats';
@@ -30,7 +32,7 @@ import { Button, FONTS, Popup, T } from './src/ui';
 type PlainScreen = 'menu' | 'map' | 'botSetup' | 'friends' | 'hats' | 'settings' | 'grownUps';
 type Route =
   | { name: PlainScreen }
-  | { name: 'adventure'; level: number; carry?: Carry; round: number }
+  | { name: 'adventure'; level: number; round: number }
   | { name: 'bots'; bots: number; round: number }
   | { name: 'online'; mode: JoinMode };
 
@@ -49,26 +51,30 @@ function BotMatch({ bots, onExit, onRestart }: { bots: number; onExit: () => voi
   return <Match source={game} onExit={onExit} onRestart={onRestart} />;
 }
 
+/** Never less than what the level needs, never less than what was already collected. */
+const powersFor = (level: number, collected: Carry | null) =>
+  collected ? bestCarry(startingCarry(level), collected) : startingCarry(level);
+
 interface AdventureProps {
   level: number;
-  carry?: Carry;
   onExit: () => void;
   onRestart: () => void;
-  onNext: (carry: Carry) => void;
+  onNext: () => void;
 }
 
-function AdventureMatch({ level, carry, onExit, onRestart, onNext }: AdventureProps) {
+function AdventureMatch({ level, onExit, onRestart, onNext }: AdventureProps) {
   const { settings, update } = useSettings();
   const [game] = useState(
     () =>
       new LocalGame({
-        adventure: { level, carry: withHelp(carry ?? startingCarry(level), settings.fails[level] ?? 0) },
+        adventure: { level, carry: withHelp(powersFor(level, settings.powers), settings.fails[level] ?? 0) },
         playerName: settings.name,
         hat: settings.hat,
       }),
   );
   const [livesAtStart] = useState(game.state.lives);
   const [outcome, setOutcome] = useState<Outcome>();
+  const [intro] = useState(() => missionOf(level));
   const isLast = level === LEVELS.length - 1;
 
   const handleOver = useCallback(
@@ -79,17 +85,21 @@ function AdventureMatch({ level, carry, onExit, onRestart, onNext }: AdventurePr
         setOutcome({ title: 'Az kaldı!', text: 'Olsun, herkes patlar. Bu sefer biraz daha güçlü başlıyorsun.', won });
         return;
       }
-      const card = starsFor(game.state, level, livesAtStart);
+      const card = starsFor(game.state, livesAtStart);
       const stars = put(settings.stars, Math.max(settings.stars[level] ?? 0, card.total));
-      const total = (list: number[]) => list.reduce((a, b) => a + b, 0);
-      const hatsBefore = hatsUnlocked(total(settings.stars));
-      const hatsNow = hatsUnlocked(total(stars));
-      update({ stars, fails: put(settings.fails, 0), unlockedLevel: Math.min(LEVELS.length - 1, Math.max(settings.unlockedLevel, level + 1)) });
+      const hadHats = hatsUnlocked(settings.stars);
+      const newHats = hatsUnlocked(stars).filter((hat) => !hadHats.includes(hat));
+      update({
+        powers: powersFor(0, settings.powers ? bestCarry(settings.powers, game.carry) : game.carry),
+        stars, fails: put(settings.fails, 0), unlockedLevel: Math.min(LEVELS.length - 1, Math.max(settings.unlockedLevel, level + 1)),
+      });
       setOutcome({
-        title: isLast ? 'Dev bombayı söndürdün!' : 'Başardın!',
+        title: isLast ? 'Gümbür rahatladı!' : 'Başardın!',
+        text: isLast ? 'Fitili söndü, artık arkadaşın. Macerayı bitirdin!' : undefined,
+        bonusText: game.state.goal === 'survive' ? `${CATCH_BONUS} tane yakaladın` : undefined,
         won,
         stars: card,
-        newHat: hatsNow > hatsBefore ? hatsNow - 1 : undefined,
+        newHat: newHats[newHats.length - 1],
       });
     },
     [game, isLast, level, livesAtStart, settings, update],
@@ -100,12 +110,13 @@ function AdventureMatch({ level, carry, onExit, onRestart, onNext }: AdventurePr
     <Match
       source={game}
       outcome={outcome}
+      intro={intro}
       teach={level === 0 && !settings.tutorialDone}
       onTaught={markTaught}
       onOver={handleOver}
       onExit={onExit}
       onRestart={onRestart}
-      onNext={isLast ? undefined : () => onNext({ ...game.carry, lives: ADVENTURE_LIVES })}
+      onNext={isLast ? undefined : onNext}
     />
   );
 }
@@ -147,13 +158,15 @@ function Root() {
   const [fontsLoaded, fontError] = useFonts(FONTS);
   const [route, setRoute] = useState<Route>({ name: 'menu' });
   const inMatch = MATCHES.includes(route.name);
+  const isBoss = route.name === 'adventure' && LEVELS[route.level].goal === 'boss';
+  const track = isBoss ? 'boss' : inMatch ? 'play' : 'menu';
 
   useEffect(() => {
     sounds.init();
   }, []);
   useEffect(() => {
-    music.play(inMatch ? 'play' : 'menu');
-  }, [inMatch]);
+    music.play(track);
+  }, [track]);
 
   const go = useCallback((name: PlainScreen) => setRoute({ name }), []);
 
@@ -181,11 +194,9 @@ function Root() {
         <AdventureMatch
           key={`${route.level}-${route.round}`}
           level={route.level}
-          carry={route.carry}
           onExit={() => go('map')}
-          // A retry keeps the power-ups you arrived with.
           onRestart={() => setRoute({ ...route, round: route.round + 1 })}
-          onNext={(carry) => setRoute({ name: 'adventure', level: route.level + 1, carry, round: 0 })}
+          onNext={() => setRoute({ name: 'adventure', level: route.level + 1, round: 0 })}
         />
       )}
       {route.name === 'botSetup' && <BotSetup onBack={() => go('menu')} onStart={(bots) => setRoute({ name: 'bots', bots, round: 0 })} />}

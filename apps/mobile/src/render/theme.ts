@@ -1,4 +1,4 @@
-import type { Dir, EnemyKind, PowerUpKind, RenderFrame } from '@bombarossa/game-core';
+import type { Dir, EnemyKind, PowerUpKind, RenderBoss, RenderFrame } from '@bombarossa/game-core';
 import type { Painter } from './painter';
 
 export type ThemeId = 'cartoon' | 'classic';
@@ -69,5 +69,7 @@ export interface Theme {
   drawDynamic(p: Painter, frame: RenderFrame, o: DrawOptions): void;
   /** Single characters for menus. (x, y) is the centre in cells. */
   drawHero(p: Painter, look: HeroLook, x: number, y: number, t: number, o: DrawOptions): void;
+  /** Gümbür, about three cells wide. `asleep` is for the map, before he is reached. */
+  drawBoss(p: Painter, boss: RenderBoss, t: number, o: DrawOptions, asleep?: boolean): void;
   drawFoe(p: Painter, kind: EnemyKind, x: number, y: number, t: number, o: DrawOptions): void;
 }

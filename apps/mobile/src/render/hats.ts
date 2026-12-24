@@ -65,6 +65,15 @@ export function drawHat(p: Painter, hat: number, c: number, t: number): void {
       p.circle(-c * 0.12, -c * 0.03, c * 0.025, '#3fb8f0');
       p.circle(c * 0.12, -c * 0.03, c * 0.025, '#3fb8f0');
       break;
+    case 8: // Minik Gümbür, dozing
+      p.circle(0, -c * 0.13, c * 0.17, '#7a4b8f');
+      p.oval(-c * 0.06, -c * 0.21, c * 0.045, c * 0.03, { color: '#ffffff', alpha: 0.4 });
+      p.line(-c * 0.09, -c * 0.12, -c * 0.03, -c * 0.11, c * 0.02, ink);
+      p.line(c * 0.09, -c * 0.12, c * 0.03, -c * 0.11, c * 0.02, ink);
+      p.oval(0, -c * 0.05, c * 0.03, c * 0.018, ink);
+      p.rrect(-c * 0.05, -c * 0.34, c * 0.1, c * 0.07, c * 0.02, '#c98a4b');
+      p.line(0, -c * 0.34, c * 0.08, -c * 0.41, c * 0.035, '#fff0cf');
+      break;
   }
 }
 
@@ -78,4 +87,5 @@ export const PIXEL_HATS: Array<{ rows: string[]; pal: Record<string, string> } |
   { rows: ['.....p......', '..g..gg.....', '..gg.gg.....', '...ggggg....', '...tttttt...', '....tttt....'], pal: { g: '#43a35f', p: '#ff7bac', t: '#d9693a' } },
   { rows: ['....ww......', '.....www....', '....rrrr....', '...brrrbb...', '..bbbrbbbb..', '.bbbbbbbbbb.'], pal: { w: '#e7e3f7', r: '#ff6a3d', b: '#8a5a4a' } },
   { rows: ['..y..y..y...', '..yy.yy.yy..', '..yyyyyyyy..', '..ybyrryby..'], pal: { y: '#ffd23f', r: '#e5364b', b: '#3fb8f0' } },
+  { rows: ['......ww....', '.....oo.....', '....pppp....', '...pppppp...', '...kkppkk...', '....pppp....'], pal: { w: '#fff0cf', o: '#c98a4b', p: '#9a63b3', k: '#14121f' } },
 ];

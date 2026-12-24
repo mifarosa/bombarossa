@@ -18,7 +18,7 @@ const PREVIEW: RenderFrame = (() => {
     tilesVersion: 0,
     players: [{ id: 0, x: 1.6, y: 2.4, alive: true, facing: 'down', moving: false, name: '', hat: 0, shielded: false }],
     bombs: [renderBomb({ id: 1, owner: 0, x: 2, y: 1, timer: 80, range: 2, pass: [], remote: false, dir: null, off: 0, air: 0, flight: 0 }, 0)],
-    enemies: [{ id: 0, kind: 'wander', x: 3.5, y: 3.4, facing: 'left' }],
+    enemies: [{ id: 0, kind: 'wander', x: 3.5, y: 3.4, facing: 'left', sleep: 0 }],
     you: 1, // no marker
     timeMs: 600,
   };
@@ -134,7 +134,7 @@ export function GrownUpsScreen({ onBack }: { onBack: () => void }) {
           label={cleared ? 'İlerleme silindi' : 'İlerlemeyi sil'}
           disabled={cleared}
           onPress={() => {
-            update({ stars: [], fails: [], unlockedLevel: 0, hat: 0, tutorialDone: false });
+            update({ stars: [], fails: [], unlockedLevel: 0, hat: 0, tutorialDone: false, powers: null });
             setCleared(true);
           }}
         />

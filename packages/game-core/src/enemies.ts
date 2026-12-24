@@ -1,16 +1,15 @@
-import { UNIT } from './constants';
 import { DIRS, DIR_LIST, bombAt, cellOf, centerOf, idx, isInCell, tileAt } from './grid';
 import { nextRandom } from './rng';
 import { Dir, Enemy, EnemyKind, GameState, Player, Tile } from './types';
 
-export const ENEMY_SPEED: Record<EnemyKind, number> = { wander: 70, hunter: 95, seeper: 60 };
+export const ENEMY_SPEED: Record<EnemyKind, number> = { wander: 65, hunter: 80, seeper: 48 };
 /** How many steps away an enemy still notices the player. */
-const SIGHT: Record<EnemyKind, number> = { wander: 0, hunter: 8, seeper: 10 };
+const SIGHT: Record<EnemyKind, number> = { wander: 0, hunter: 5, seeper: 6 };
 /** Centre distance (sub-units, per axis) at which touching an enemy hurts. */
 const TOUCH = 600;
 
 export function createEnemy(id: number, kind: EnemyKind, x: number, y: number): Enemy {
-  return { id, kind, x: centerOf(x), y: centerOf(y), tx: x, ty: y, facing: 'down', speed: ENEMY_SPEED[kind] };
+  return { id, kind, x: centerOf(x), y: centerOf(y), tx: x, ty: y, facing: 'down', speed: ENEMY_SPEED[kind], sleep: 0 };
 }
 
 function canEnter(state: GameState, e: Enemy, x: number, y: number): boolean {
@@ -21,6 +20,10 @@ function canEnter(state: GameState, e: Enemy, x: number, y: number): boolean {
 
 export function moveEnemies(state: GameState): void {
   for (const e of state.enemies) {
+    if (e.sleep > 0) {
+      e.sleep--;
+      continue;
+    }
     // Someone put a bomb in the way: turn back, unless we are already past the edge.
     if (!isInCell(e, e.tx, e.ty) && !canEnter(state, e, e.tx, e.ty)) {
       e.tx = cellOf(e.x);
@@ -90,14 +93,11 @@ function wander(state: GameState, e: Enemy): Dir | null {
 }
 
 export function touchesEnemy(state: GameState, p: Player): boolean {
-  return state.enemies.some((e) => Math.abs(e.x - p.x) < TOUCH && Math.abs(e.y - p.y) < TOUCH);
+  return state.enemies.some((e) => e.sleep === 0 && Math.abs(e.x - p.x) < TOUCH && Math.abs(e.y - p.y) < TOUCH);
 }
 
 export function burnEnemies(state: GameState): void {
-  state.enemies = state.enemies.filter((e) => !state.flames.some((f) => isInCell(e, f.x, f.y)));
-}
-
-/** Position of an enemy in cells, for drawing. */
-export function enemyCell(e: Enemy): { x: number; y: number } {
-  return { x: e.x / UNIT, y: e.y / UNIT };
+  const left = state.enemies.filter((e) => !state.flames.some((f) => isInCell(e, f.x, f.y)));
+  state.caught += state.enemies.length - left.length;
+  state.enemies = left;
 }

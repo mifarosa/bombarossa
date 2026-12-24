@@ -13,7 +13,7 @@ tools/               sound-effect generator and a software-rasteriser theme prev
 
 ## Features
 - Smooth grid movement (corner sliding, walk off your own bomb), 5.1 cells/s
-- **Macera**: 8 levels, three enemy kinds (Zıpır wanders, Avcı hunts, Sızıntı seeps through crates), 3 lives, a clock, a hidden exit; power-ups carry over
+- **Macera**: 12 levels with different missions: catch everyone and find the hidden door, lead lost chicks to their nest, play in the dark, hold out against waves, and finally put out the fuse of Gümbür, the giant bomb. Three enemy kinds (Zıpır wanders, Avcı hunts, Sızıntı seeps through crates). Collected power-ups stay with the player for good
 - **Bot Savaşı**: 1-5 bots (easy/normal/hard), or training without bots; 2-6 players online (13x11 arena, 15x13 for 5-6)
 - Battles last at most 2:30; for the last 50 seconds walls drop in a spiral from the edge
 - Power-ups: bomb, range, speed, kick, throw, remote (the last two use the second button)

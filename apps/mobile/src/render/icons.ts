@@ -3,7 +3,7 @@ import type { Painter } from './painter';
 export type IconName =
   | 'play' | 'robots' | 'friends' | 'gear' | 'hat' | 'home' | 'back' | 'again' | 'next' | 'star' | 'starEmpty'
   | 'heart' | 'lock' | 'pause' | 'dice' | 'share' | 'music' | 'sound' | 'buzz' | 'clock' | 'grownup' | 'key'
-  | 'bomb' | 'range' | 'speed' | 'kick' | 'throw' | 'remote' | 'door' | 'plus' | 'drop';
+  | 'bomb' | 'range' | 'speed' | 'kick' | 'throw' | 'remote' | 'door' | 'plus' | 'chick' | 'moon' | 'shield' | 'fuse';
 
 export function starPoints(cx: number, cy: number, r: number, inner = 0.52): number[] {
   return Array.from({ length: 10 }, (_, i) => {
@@ -190,9 +190,28 @@ export function drawIcon(p: Painter, name: IconName, s: number, c: string, d: st
       line(0.5, 0.2, 0.5, 0.8, 0.18);
       line(0.2, 0.5, 0.8, 0.5, 0.18);
       break;
-    case 'drop':
-      box(0.28, 0.24, 0.44, 0.64, 0.08);
-      box(0.34, 0.44, 0.32, 0.38, 0.05, d);
+    case 'chick':
+      dot(0.46, 0.56, 0.32, '#ffe14d');
+      p.oval(s * 0.3, s * 0.6, s * 0.12, s * 0.16, '#f7c325');
+      dot(0.56, 0.46, 0.055, c);
+      p.polygon(P(0.74, 0.44, 0.96, 0.54, 0.74, 0.64), '#f08a24');
+      line(0.38, 0.86, 0.38, 0.94, 0.06, '#f08a24');
+      line(0.54, 0.86, 0.54, 0.94, 0.06, '#f08a24');
+      break;
+    case 'moon':
+      dot(0.48, 0.5, 0.38);
+      dot(0.64, 0.4, 0.31, d);
+      break;
+    case 'shield':
+      p.polygon(P(0.5, 0.06, 0.88, 0.2, 0.82, 0.62, 0.5, 0.95, 0.18, 0.62, 0.12, 0.2), c);
+      line(0.34, 0.48, 0.47, 0.62, 0.1, d);
+      line(0.47, 0.62, 0.68, 0.34, 0.1, d);
+      break;
+    case 'fuse':
+      line(0.16, 0.86, 0.34, 0.6, 0.16);
+      line(0.34, 0.6, 0.58, 0.56, 0.16);
+      line(0.58, 0.56, 0.7, 0.34, 0.16);
+      p.polygon(starPoints(s * 0.76, s * 0.24, s * 0.22), '#ff9f1a');
       break;
   }
 }

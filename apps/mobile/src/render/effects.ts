@@ -51,6 +51,19 @@ export class Effects {
       case 'enemyDied':
         this.burst(ev.x + 0.5, ev.y + 0.5, n(16), [ENEMY_COLORS[ev.kind], '#ffffff'], 1.5, 4.5, 450, 750, 0.12, 0.24, 5);
         break;
+      case 'chickFound':
+        this.burst(ev.x + 0.5, ev.y + 0.5, n(12), ['#ffe14d', '#ffffff'], 1.5, 3.5, 400, 650, 0.1, 0.18, -2);
+        break;
+      case 'enemyArrived':
+        this.burst(ev.x + 0.5, ev.y + 0.9, n(8), ['#cfc8ea', '#9a92bd'], 1, 2.5, 300, 500, 0.12, 0.22, 0);
+        break;
+      case 'bossLanded':
+        this.burst(ev.x + 0.5, ev.y + 1.6, n(20), ['#cfc8ea', '#9a92bd'], 2, 6, 350, 600, 0.16, 0.32, 0);
+        if (quality === 2) this.shake = 0.2;
+        break;
+      case 'bossHit':
+        this.burst(ev.x + 0.5, ev.y - 1, n(24), ['#fff0cf', '#e39a4f', '#ffe066'], 2, 6, 500, 900, 0.14, 0.28, 7);
+        break;
       case 'exitOpened':
         this.burst(ev.x + 0.5, ev.y + 0.5, n(20), ['#7ef9d6', '#ffffff'], 1.5, 4, 600, 900, 0.1, 0.2, -3);
         break;
