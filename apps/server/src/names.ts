@@ -1,18 +1,14 @@
-import { CODE_LENGTH, MAX_NAME_LENGTH } from '@bombarossa/game-core';
+import { CODE_LENGTH, HATS, isNickname, randomNickname } from '@bombarossa/game-core';
 
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O (look like 1 and 0)
 
-/** Letters, digits, space, underscore, dot, dash; trimmed, collapsed and length-limited. */
-export function sanitizeName(raw: unknown): string {
-  if (typeof raw !== 'string') return 'Oyuncu';
-  const cleaned = raw
-    .normalize('NFC')
-    .replace(/[^\p{L}\p{N} _.\-]/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_NAME_LENGTH)
-    .trim();
-  return cleaned.length > 0 ? cleaned : 'Oyuncu';
+/** Only listed nicknames reach other players; anything else is replaced by a random one. */
+export function safeName(raw: unknown): string {
+  return isNickname(raw) ? raw : randomNickname();
+}
+
+export function safeHat(raw: unknown): number {
+  return Number.isInteger(raw) && (raw as number) >= 0 && (raw as number) < HATS.length ? (raw as number) : 0;
 }
 
 /** Returns the normalised room code or null if it is not a valid code. */

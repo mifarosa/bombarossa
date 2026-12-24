@@ -2,7 +2,7 @@ import { createServer, IncomingMessage } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { ClientMessage, ErrorCode, TICK_RATE } from '@bombarossa/game-core';
 import { RoomManager } from './manager.js';
-import { normalizeCode, sanitizeName } from './names.js';
+import { normalizeCode, safeHat, safeName } from './names.js';
 import type { Conn, ServerOptions } from './types.js';
 
 const MAX_SEQ = 2 ** 31 - 1;
@@ -138,7 +138,6 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'create':
       case 'join': {
         if (conn.room) return sendError(ws, 'busy', 'Already in a room');
-        const name = sanitizeName(msg.name);
         let room;
         if (msg.t === 'quick') {
           room = manager.quickMatchRoom();
@@ -152,7 +151,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
           if (!room.joinable) return sendError(ws, 'room_full', 'Oda dolu');
         }
         if (!room) return sendError(ws, 'busy', 'Sunucu dolu, biraz sonra dene');
-        room.addPlayer(conn, name);
+        room.addPlayer(conn, safeName(msg.name), safeHat(msg.hat));
         log(`conn ${conn.id} joined ${room.code}`);
         return;
       }

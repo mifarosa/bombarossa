@@ -9,8 +9,9 @@ import {
   type RenderFrame,
 } from '@bombarossa/game-core';
 import { darken, lighten } from './color';
+import { drawHat } from './hats';
 import type { Painter } from './painter';
-import { ENEMY_COLORS, POWERUP_COLORS, type DrawOptions, type Theme } from './theme';
+import { ENEMY_COLORS, POWERUP_COLORS, type DrawOptions, type HeroLook, type Theme } from './theme';
 
 const PLAYER_COLORS = ['#4fc3f7', '#ff6b81', '#7bed9f', '#ffd166', '#c792ea', '#ff9f43'];
 
@@ -92,7 +93,7 @@ function drawBomb(p: Painter, b: RenderBomb, t: number, o: DrawOptions): void {
   const elapsed = remote ? 0 : 1 - Math.max(0, Math.min(1, timer / BOMB_TIMER));
   const freq = 2.5 + 9 * elapsed * elapsed; // beats faster as it is about to blow
   const pulse = 1 + 0.07 * Math.sin((2 * Math.PI * freq * t) / 1000);
-  const hot = timer < 24 && Math.floor(t / 110) % 2 === 0;
+  const hot = timer < 24 && Math.floor(t / 180) % 2 === 0; // under 3 flashes per second
 
   if (o.quality > 0) p.oval(cx, cy + c * 0.3, c * 0.3, c * 0.09, { color: '#000000', alpha: 0.25 });
   p.save();
@@ -194,17 +195,10 @@ function drawFlames(p: Painter, f: RenderFrame, o: DrawOptions): void {
   }
 }
 
-function drawPlayer(
-  p: Painter,
-  color: string,
-  x: number,
-  y: number,
-  facing: Dir,
-  moving: boolean,
-  isYou: boolean,
-  t: number,
-  o: DrawOptions,
-): void {
+const EYE_BLINK_EVERY = 3400;
+
+function drawHero(p: Painter, look: HeroLook, x: number, y: number, t: number, o: DrawOptions): void {
+  const { color, facing, moving } = look;
   const c = o.cell;
   const fancy = o.quality > 0;
   const cx = x * c;
@@ -232,17 +226,16 @@ function drawPlayer(
   p.strokeCircle(0, 0, r, c * 0.045, outline);
   if (fancy) p.oval(-c * 0.11, -c * 0.15, c * 0.12, c * 0.07, { color: '#ffffff', alpha: 0.3 });
 
-  // antenna
-  if (fancy) {
-    p.line(0, -r + c * 0.02, 0, -r - c * 0.05, c * 0.05, outline);
-    p.circle(0, -r - c * 0.07, c * 0.06, lighten(color, 0.5));
-  }
-
   // face
   if (facing !== 'up') {
     const dx = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
     const eyes = dx === 0 ? [-0.11, 0.11] : [dx * 0.04, dx * 0.22];
+    const blinking = (t + x * 700) % EYE_BLINK_EVERY < 140;
     for (const e of eyes) {
+      if (blinking) {
+        p.line((e - 0.06) * c, -c * 0.02, (e + 0.06) * c, -c * 0.02, c * 0.035, '#1b1b2f');
+        continue;
+      }
       p.oval(e * c, -c * 0.03, c * 0.085, c * 0.105, '#ffffff');
       p.circle(e * c + dx * c * 0.03, -c * 0.01, c * 0.045, '#1b1b2f');
     }
@@ -250,16 +243,32 @@ function drawPlayer(
       p.circle(-c * 0.21, c * 0.09, c * 0.045, { color: '#ff5d7a', alpha: 0.35 });
       p.circle(c * 0.21, c * 0.09, c * 0.045, { color: '#ff5d7a', alpha: 0.35 });
     }
-    p.oval(dx * c * 0.12, c * 0.14, c * 0.06, c * 0.03, '#1b1b2f');
+    if (look.happy) {
+      p.polygon([-0.1, 0.09, 0.1, 0.09, 0.07, 0.17, 0, 0.21, -0.07, 0.17].map((v, i) => (v + (i % 2 ? 0 : dx * 0.12)) * c), '#1b1b2f');
+      p.oval(dx * c * 0.12, c * 0.18, c * 0.045, c * 0.022, '#ff6b81');
+    } else {
+      p.oval(dx * c * 0.12, c * 0.14, c * 0.06, c * 0.03, '#1b1b2f');
+    }
   } else if (fancy) {
     p.oval(0, -c * 0.02, c * 0.16, c * 0.07, { color: '#ffffff', alpha: 0.15 });
   }
-  p.restore();
-
-  if (isYou) {
-    const hop = Math.sin(t / 180) * c * 0.04;
-    p.polygon([-0.12, -0.88, 0.12, -0.88, 0, -0.7].map((v, i) => (i % 2 === 0 ? cx + v * c : cy + v * c + hop)), '#ffffff');
+  if (look.hat > 0) {
+    p.save();
+    p.translate(0, -r + c * 0.03);
+    drawHat(p, look.hat, c, t);
+    p.restore();
+  } else if (fancy) {
+    // a stubby aerial, when there is no hat
+    p.line(0, -r + c * 0.02, 0, -r - c * 0.05, c * 0.05, outline);
+    p.circle(0, -r - c * 0.07, c * 0.06, lighten(color, 0.5));
   }
+  p.restore();
+}
+
+function drawYouMarker(p: Painter, x: number, y: number, hat: number, t: number, c: number): void {
+  const top = y - (hat > 0 ? 1.12 : 0.88) + Math.sin(t / 180) * 0.04;
+  p.polygon([x - 0.15, top, x + 0.15, top, x, top + 0.22].map((v) => v * c), '#2b2350');
+  p.polygon([x - 0.1, top + 0.03, x + 0.1, top + 0.03, x, top + 0.17].map((v) => v * c), '#ffffff');
 }
 
 function drawExit(p: Painter, exit: { x: number; y: number; open: boolean }, t: number, o: DrawOptions): void {
@@ -355,8 +364,11 @@ function drawDynamic(p: Painter, f: RenderFrame, o: DrawOptions): void {
   for (const e of f.enemies) drawEnemy(p, e, t, o);
   const order = f.players.filter((pl) => pl.alive).sort((a, b) => a.y - b.y);
   for (const pl of order) {
-    if (pl.shielded && Math.floor(t / 110) % 2 === 0) continue; // blink while nothing can hurt them
-    drawPlayer(p, PLAYER_COLORS[pl.id % PLAYER_COLORS.length], pl.x, pl.y, pl.facing, pl.moving, pl.id === f.you, t, o);
+    if (pl.shielded && Math.floor(t / 180) % 2 === 0) continue; // blink while nothing can hurt them
+    const won = f.over && f.winner === pl.id;
+    const look = { color: PLAYER_COLORS[pl.id % PLAYER_COLORS.length], hat: pl.hat, facing: won ? 'down' as const : pl.facing, moving: pl.moving, happy: won };
+    drawHero(p, look, pl.x, pl.y, t, o);
+    if (pl.id === f.you) drawYouMarker(p, pl.x, pl.y, pl.hat, t, o.cell);
   }
   for (const b of f.bombs) if (b.z > 0) drawBomb(p, b, t, o);
 }
@@ -365,17 +377,26 @@ export const cartoonTheme: Theme = {
   id: 'cartoon',
   label: 'Çizgi Film',
   ui: {
-    bg: '#2a2250',
-    panel: '#3a3170',
-    panelBorder: '#5a4fa0',
-    text: '#ffffff',
-    muted: '#b7b0e0',
-    accent: '#ff7a59',
-    accentText: '#ffffff',
-    danger: '#ff5d7a',
+    bg: '#ffc93c',
+    bgDeep: '#f9b11f',
+    text: '#2b2350',
+    ink: '#2b2350',
+    panel: '#ffffff',
+    panelText: '#2b2350',
+    muted: '#645a8c',
+    primary: '#e5364b',
+    primaryText: '#ffffff',
+    secondary: '#5cc8f5',
+    secondaryText: '#2b2350',
+    star: '#ff9630', // must stand out on the yellow background
+    heart: '#e5364b',
+    play: '#6a5bb5',
+    playText: '#ffffff',
   },
   playerColors: PLAYER_COLORS,
   particleShape: 'round',
   drawStatic,
   drawDynamic,
+  drawHero,
+  drawFoe: (p, kind, x, y, t, o) => drawEnemy(p, { id: 0, kind, x, y, facing: 'down' }, t, o),
 };

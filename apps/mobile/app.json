@@ -2,11 +2,11 @@
   "expo": {
     "name": "Bombarossa",
     "slug": "bombarossa",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#2a2250",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#ffc93c",
     "ios": {
       "bundleIdentifier": "com.farukgul.bombarossa",
       "supportsTablet": false,

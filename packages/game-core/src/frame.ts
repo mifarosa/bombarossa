@@ -13,6 +13,8 @@ export interface RenderPlayer {
   facing: Dir;
   moving: boolean;
   name: string;
+  /** Index into HATS. */
+  hat: number;
   /** Can't be hurt right now (drawn blinking). */
   shielded: boolean;
 }

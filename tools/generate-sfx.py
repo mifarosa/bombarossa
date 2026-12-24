@@ -116,10 +116,6 @@ def click():
     return normalize(fade(sweep(900, 600, t) * env_exp(t, 70), 2), 0.5)
 
 
-def countdown():
-    return normalize(tone(880, 0.12, 12), 0.6)
-
-
 def enemy():
     t = t_axis(0.22)
     return normalize(fade(sweep(300, 900, t, 1.6) * env_exp(t, 9) + lowpass(rng.standard_normal(len(t)), 2500) * env_exp(t, 30) * 0.4), 0.7)
@@ -140,6 +136,82 @@ def wall():
     return normalize(fade(sweep(140, 45, t, 0.5) * env_exp(t, 18) + lowpass(rng.standard_normal(len(t)), 900) * env_exp(t, 25)), 0.8)
 
 
+def star():
+    return normalize(np.concatenate([tone(1046.5, 0.07, 10), tone(1567.98, 0.3, 7)]), 0.6)
+
+
+def boing():
+    t = t_axis(0.35)
+    f = 260 + 190 * np.abs(np.sin(2 * np.pi * 5.5 * t)) * np.exp(-t * 4)
+    return normalize(fade(np.sin(2 * np.pi * np.cumsum(f) / SR) * env_exp(t, 6)), 0.7)
+
+
+def giggle():
+    parts = [tone(f, 0.075, 16, ((1, 1.0), (2, 0.5), (4, 0.15))) for f in (620, 760, 640, 800, 900)]
+    return normalize(np.concatenate(parts), 0.55)
+
+
+def reward():
+    parts = [tone(f, 0.11, 6) for f in (523.25, 698.46, 880.0, 698.46, 880.0)] + [tone(1174.66, 0.6, 3.5)]
+    return normalize(np.concatenate(parts), 0.7)
+
+
+def note(i):
+    # The ten letter tiles in the menu: two octaves of a scale where any order sounds fine.
+    steps = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
+    return lambda: normalize(marimba(392.0 * 2 ** (steps[i] / 12), 0.45), 0.6)
+
+
+def marimba(freq, dur):
+    t = t_axis(dur)
+    x = np.sin(2 * np.pi * freq * t) * env_exp(t, 9) + 0.35 * np.sin(2 * np.pi * freq * 3.9 * t) * env_exp(t, 28)
+    return fade(x, 3)
+
+
+def loop(bpm, bars, melody, bass, shaker):
+    """Mixes parts into a seamless loop: note tails that run past the end wrap around to the start.
+
+    melody/bass: one string per bar, eight eighth-notes each; a digit is a scale step, '-' a rest.
+    """
+    eighth = 60 / bpm / 2
+    total = int(SR * eighth * 8 * bars)
+    out = np.zeros(total)
+    scale = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16]
+
+    def add(at, x, gain):
+        i = (int(at * SR) + np.arange(len(x))) % total
+        np.add.at(out, i, x * gain)
+
+    for part, root, dur, gain in ((melody, 523.25, 0.5, 0.5), (bass, 130.81, 0.6, 0.55)):
+        for b, bar in enumerate(part):
+            for k, ch in enumerate(bar):
+                if ch != '-':
+                    add((b * 8 + k) * eighth, marimba(root * 2 ** (scale[int(ch)] / 12), dur), gain)
+    for k in range(bars * 8):
+        if shaker[k % 8] == 'x':
+            t = t_axis(0.06)
+            add(k * eighth, fade(np.diff(rng.standard_normal(len(t) + 1)) * env_exp(t, 70), 2), 0.05)
+    return normalize(out, 0.55)
+
+
+def music_menu():
+    return loop(
+        100, 8,
+        ['4-2-0-2-', '4-4-5---', '3-5-7-5-', '4---2---', '0-2-4-7-', '5-3-5---', '4-2-1-2-', '0---0---'],
+        ['0---4---', '0---4---', '3---5---', '0---4---', '0---4---', '3---5---', '4---4---', '0---0---'],
+        '--x---x-',
+    )
+
+
+def music_play():
+    return loop(
+        126, 8,
+        ['0-24-2-4', '5-4-2---', '1-35-3-5', '4---2-1-', '0-24-7-4', '5-7-5-4-', '3-2-1-4-', '0---0-4-'],
+        ['0-0-4-4-', '3-3-5-5-', '1-1-4-4-', '0-0-4-4-', '0-0-4-4-', '3-3-5-5-', '4-4-4-4-', '0-0-4-0-'],
+        'x-xxx-xx',
+    )
+
+
 SOUNDS = {
     'place': place,
     'explosion': explosion,
@@ -148,11 +220,17 @@ SOUNDS = {
     'win': win,
     'lose': lose,
     'click': click,
-    'countdown': countdown,
     'enemy': enemy,
     'exit': exit_open,
     'alarm': alarm,
     'wall': wall,
+    'star': star,
+    'boing': boing,
+    'giggle': giggle,
+    'reward': reward,
+    **{f'note{i}': note(i) for i in range(10)},
+    'music-menu': music_menu,
+    'music-play': music_play,
 }
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-import type { EnemyKind, PowerUpKind, RenderFrame } from '@bombarossa/game-core';
+import type { Dir, EnemyKind, PowerUpKind, RenderFrame } from '@bombarossa/game-core';
 import type { Painter } from './painter';
 
 export type ThemeId = 'cartoon' | 'classic';
@@ -27,15 +27,34 @@ export interface DrawOptions {
   quality: QualityLevel;
 }
 
+/** Interface colours. Everything clickable has a thick `ink` outline. */
 export interface ThemeUi {
+  /** Menu background, a shade for its floor and patterns, and text on it. */
   bg: string;
-  panel: string;
-  panelBorder: string;
+  bgDeep: string;
   text: string;
+  ink: string;
+  panel: string;
+  panelText: string;
   muted: string;
-  accent: string;
-  accentText: string;
-  danger: string;
+  primary: string;
+  primaryText: string;
+  secondary: string;
+  secondaryText: string;
+  star: string;
+  heart: string;
+  /** Calmer background behind the board. */
+  play: string;
+  playText: string;
+}
+
+export interface HeroLook {
+  color: string;
+  hat: number;
+  facing: Dir;
+  moving: boolean;
+  /** Big smile, for menus and winning. */
+  happy?: boolean;
 }
 
 export interface Theme {
@@ -48,4 +67,7 @@ export interface Theme {
   drawStatic(p: Painter, frame: RenderFrame, o: DrawOptions): void;
   /** Power-ups, bombs, flames, players. Drawn every frame. */
   drawDynamic(p: Painter, frame: RenderFrame, o: DrawOptions): void;
+  /** Single characters for menus. (x, y) is the centre in cells. */
+  drawHero(p: Painter, look: HeroLook, x: number, y: number, t: number, o: DrawOptions): void;
+  drawFoe(p: Painter, kind: EnemyKind, x: number, y: number, t: number, o: DrawOptions): void;
 }

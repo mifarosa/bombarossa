@@ -8,28 +8,37 @@ const FILES = {
   win: require('../assets/sfx/win.wav'),
   lose: require('../assets/sfx/lose.wav'),
   click: require('../assets/sfx/click.wav'),
-  countdown: require('../assets/sfx/countdown.wav'),
   enemy: require('../assets/sfx/enemy.wav'),
   exit: require('../assets/sfx/exit.wav'),
   alarm: require('../assets/sfx/alarm.wav'),
   wall: require('../assets/sfx/wall.wav'),
+  star: require('../assets/sfx/star.wav'),
+  boing: require('../assets/sfx/boing.wav'),
+  giggle: require('../assets/sfx/giggle.wav'),
+  reward: require('../assets/sfx/reward.wav'),
+  note0: require('../assets/sfx/note0.wav'),
+  note1: require('../assets/sfx/note1.wav'),
+  note2: require('../assets/sfx/note2.wav'),
+  note3: require('../assets/sfx/note3.wav'),
+  note4: require('../assets/sfx/note4.wav'),
+  note5: require('../assets/sfx/note5.wav'),
+  note6: require('../assets/sfx/note6.wav'),
+  note7: require('../assets/sfx/note7.wav'),
+  note8: require('../assets/sfx/note8.wav'),
+  note9: require('../assets/sfx/note9.wav'),
 } as const;
 
 export type SoundName = keyof typeof FILES;
 
-/** How many overlapping copies of each sound can play at once. */
-const POOL: Record<SoundName, number> = {
+/** How many overlapping copies of a sound can play at once (1 unless listed). */
+const POOL: Partial<Record<SoundName, number>> = {
   place: 3,
   explosion: 4,
   pickup: 2,
   death: 2,
-  win: 1,
-  lose: 1,
   click: 2,
-  countdown: 1,
+  star: 3,
   enemy: 2,
-  exit: 1,
-  alarm: 1,
   wall: 3,
 };
 
@@ -47,7 +56,7 @@ class SoundBank {
     setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => {});
     for (const name of Object.keys(FILES) as SoundName[]) {
       try {
-        const players = Array.from({ length: POOL[name] }, () => createAudioPlayer(FILES[name]));
+        const players = Array.from({ length: POOL[name] ?? 1 }, () => createAudioPlayer(FILES[name]));
         this.pools.set(name, { players, next: 0 });
       } catch {
         // audio is optional; never let it break the game
@@ -71,4 +80,46 @@ class SoundBank {
   }
 }
 
+const TRACKS = {
+  menu: require('../assets/sfx/music-menu.wav'),
+  play: require('../assets/sfx/music-play.wav'),
+} as const;
+
+export type TrackName = keyof typeof TRACKS;
+const TRACK_VOLUME: Record<TrackName, number> = { menu: 0.4, play: 0.25 };
+
+/** One looping track at a time. */
+class Music {
+  private player: AudioPlayer | null = null;
+  private current: TrackName | null = null;
+  private on = true;
+
+  setEnabled(on: boolean): void {
+    this.on = on;
+    this.restart();
+  }
+
+  play(track: TrackName): void {
+    if (track === this.current) return;
+    this.current = track;
+    this.restart();
+  }
+
+  private restart(): void {
+    try {
+      this.player?.pause();
+      this.player?.remove();
+      this.player = null;
+      if (!this.on || !this.current) return;
+      this.player = createAudioPlayer(TRACKS[this.current]);
+      this.player.loop = true;
+      this.player.volume = TRACK_VOLUME[this.current];
+      this.player.play();
+    } catch {
+      // music is optional
+    }
+  }
+}
+
 export const sounds = new SoundBank();
+export const music = new Music();

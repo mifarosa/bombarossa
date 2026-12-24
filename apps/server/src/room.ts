@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto';
 import {
   BotSkill,
   GameState,
+  HATS,
   Input,
   MAX_PLAYERS,
+  NICKNAMES,
   NO_INPUT,
   PlayerInfo,
   ServerMessage,
@@ -73,9 +75,10 @@ export class Room {
   // ---- membership -------------------------------------------------------
 
   /** Adds a player to the lobby. Caller checks `joinable`. */
-  addPlayer(conn: Conn, name: string): Slot {
+  addPlayer(conn: Conn, name: string, hat = 0): Slot {
     const slot: Slot = {
       name,
+      hat,
       token: randomBytes(16).toString('hex'),
       conn,
       queue: [],
@@ -217,9 +220,11 @@ export class Room {
     const seed = randomBytes(4).readUInt32LE(0);
     this.game = createGame(seed, total);
     this.tilesBefore = this.game.tiles.slice();
-    let bots = 0;
+    const free = NICKNAMES.filter((n) => !this.slots.some((s) => s.name === n));
     this.names = this.game.players.map((_, i) =>
-      i < humans ? { name: this.slots[i].name, bot: false } : { name: `Bot ${++bots}`, bot: true },
+      i < humans
+        ? { name: this.slots[i].name, hat: this.slots[i].hat, bot: false }
+        : { name: free[(seed + i * 7) % free.length], hat: 1 + ((seed + i * 3) % (HATS.length - 1)), bot: true },
     );
     this.phase = 'playing';
     this.startDeadline = null;
@@ -316,7 +321,7 @@ export class Room {
     if (this.phase !== 'lobby') return;
     const now = this.deps.now();
     this.lastLobbyBroadcast = now;
-    const players = this.slots.map((s) => ({ name: s.name, connected: !!s.conn }));
+    const players = this.slots.map((s) => ({ name: s.name, hat: s.hat, connected: !!s.conn }));
     const startsInMs = this.startDeadline === null ? null : Math.max(0, this.startDeadline - now);
     this.slots.forEach((slot, i) => {
       this.send(slot, {

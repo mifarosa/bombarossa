@@ -7,9 +7,9 @@ export const CODE_LENGTH = 4;
 
 /** Messages sent by clients. */
 export type ClientMessage =
-  | { t: 'quick'; name: string }
-  | { t: 'create'; name: string }
-  | { t: 'join'; code: string; name: string }
+  | { t: 'quick'; name: string; hat?: number }
+  | { t: 'create'; name: string; hat?: number }
+  | { t: 'join'; code: string; name: string; hat?: number }
   | { t: 'bots'; on: boolean; skill?: BotSkill }
   | { t: 'start' }
   | { t: 'rematch' }
@@ -20,6 +20,7 @@ export type ClientMessage =
 
 export interface LobbyPlayer {
   name: string;
+  hat: number;
   connected: boolean;
 }
 
@@ -35,6 +36,7 @@ export type ErrorCode =
 
 export interface PlayerInfo {
   name: string;
+  hat: number;
   bot: boolean;
 }
 

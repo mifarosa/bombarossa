@@ -6,6 +6,8 @@ export * from './bombs';
 export * from './shrink';
 export * from './enemies';
 export * from './adventure';
+export * from './rewards';
+export * from './nicknames';
 export * from './bot';
 export * from './snapshot';
 export * from './events';

@@ -37,6 +37,7 @@ export interface SocketLike {
 export interface OnlineOptions {
   url: string;
   name: string;
+  hat?: number;
   mode: JoinMode;
   createSocket?: (url: string) => SocketLike;
   now?: () => number;
@@ -116,10 +117,10 @@ export class OnlineGame implements GameSource {
       this.everConnected = true;
       this.reconnectAttempt = 0;
       const m = this.mode;
-      const name = this.opts.name;
-      if (m.kind === 'quick') this.send({ t: 'quick', name });
-      else if (m.kind === 'create') this.send({ t: 'create', name });
-      else if (m.kind === 'join') this.send({ t: 'join', code: m.code, name });
+      const { name, hat } = this.opts;
+      if (m.kind === 'quick') this.send({ t: 'quick', name, hat });
+      else if (m.kind === 'create') this.send({ t: 'create', name, hat });
+      else if (m.kind === 'join') this.send({ t: 'join', code: m.code, name, hat });
       else this.send({ t: 'rejoin', token: m.token });
     };
     ws.onmessage = (ev) => {
@@ -382,6 +383,7 @@ export class OnlineGame implements GameSource {
             facing: pr.facing,
             moving: pr.moving && p.alive,
             name: this.players[i]?.name ?? '',
+          hat: this.players[i]?.hat ?? 0,
             shielded: false,
           };
         }
@@ -395,6 +397,7 @@ export class OnlineGame implements GameSource {
           facing: p.facing,
           moving: p.moving,
           name: this.players[i]?.name ?? '',
+          hat: this.players[i]?.hat ?? 0,
           shielded: false,
         };
       }),

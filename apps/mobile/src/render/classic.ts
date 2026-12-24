@@ -2,7 +2,6 @@ import {
   BOMB_TIMER,
   FLAME_TTL,
   Tile,
-  type Dir,
   type EnemyKind,
   type PowerUpKind,
   type RenderBomb,
@@ -10,8 +9,9 @@ import {
   type RenderFrame,
 } from '@bombarossa/game-core';
 import { darken, lighten } from './color';
+import { PIXEL_HATS } from './hats';
 import type { Painter } from './painter';
-import { ENEMY_COLORS, POWERUP_COLORS, type DrawOptions, type Theme } from './theme';
+import { ENEMY_COLORS, POWERUP_COLORS, type DrawOptions, type HeroLook, type Theme } from './theme';
 
 /** Retro look: every cell is a 12x12 grid of chunky pixels, flat colours, no smoothing tricks. */
 const PLAYER_COLORS = ['#3ba7ff', '#ff4d6d', '#51d36b', '#ffd43b', '#b77cff', '#ff922b'];
@@ -140,7 +140,7 @@ function drawBomb(p: Painter, b: RenderBomb, t: number, o: DrawOptions): void {
   const elapsed = b.remote ? 0 : 1 - Math.max(0, Math.min(1, b.timer / BOMB_TIMER));
   const period = 520 - 380 * elapsed * elapsed;
   const big = Math.floor(t / period) % 2 === 0;
-  const hot = b.timer < 24 && Math.floor(t / 100) % 2 === 0;
+  const hot = b.timer < 24 && Math.floor(t / 180) % 2 === 0;
   const pal = hot ? { ...BOMB_PAL, k: '#7a1e1e' } : BOMB_PAL;
   px(p, ox, ground, u, 2, 10, 8, 2, FLOOR_SHADOW);
   sprite(p, ox, oy, u, big ? BOMB_ROWS_BIG : BOMB_ROWS, pal);
@@ -178,7 +178,7 @@ function drawFlame(p: Painter, x: number, y: number, ttl: number, t: number, o: 
   const oy = y * c;
   const prog = 1 - ttl / FLAME_TTL;
   const inset = prog < 0.2 ? 2 : prog > 0.75 ? 2 : 0;
-  const alt = Math.floor(t / 80) % 2 === 0;
+  const alt = Math.floor(t / 180) % 2 === 0;
   px(p, ox, oy, u, inset, inset, N - inset * 2, N - inset * 2, '#e8590c');
   px(p, ox, oy, u, inset + 1, inset + 1, N - inset * 2 - 2, N - inset * 2 - 2, '#ff922b');
   px(p, ox, oy, u, 3, 3, 6, 6, '#ffd43b');
@@ -238,17 +238,8 @@ const BOT_UP = [
 ];
 const WHEELS_B = '..kbk..kbk..';
 
-function drawPlayer(
-  p: Painter,
-  color: string,
-  x: number,
-  y: number,
-  facing: Dir,
-  moving: boolean,
-  isYou: boolean,
-  t: number,
-  o: DrawOptions,
-): void {
+function drawHero(p: Painter, look: HeroLook, x: number, y: number, t: number, o: DrawOptions): void {
+  const { color, facing, moving } = look;
   const c = o.cell;
   const u = c / N;
   const ox = Math.round(x * c - c / 2);
@@ -269,11 +260,16 @@ function drawPlayer(
   };
   px(p, ox, oy, u, 2, 11, 8, 1, '#00000040');
   sprite(p, ox, oy - (moving && step ? Math.round(u) : 0), u, rows, pal, facing === 'right');
-  if (isYou) {
-    const hop = Math.floor(t / 250) % 2 === 0 ? 0 : 1;
-    px(p, ox, oy, u, 4, -2 + hop, 4, 1, '#ffffff');
-    px(p, ox, oy, u, 5, -1 + hop, 2, 1, '#ffffff');
-  }
+  const hat = PIXEL_HATS[look.hat];
+  if (hat) sprite(p, ox, oy + (3 - hat.rows.length - (moving && step ? 1 : 0)) * u, u, hat.rows, hat.pal, facing === 'left');
+}
+
+function drawYouMarker(p: Painter, x: number, y: number, hat: number, t: number, o: DrawOptions): void {
+  const u = o.cell / N;
+  const ox = Math.round(x * o.cell - o.cell / 2);
+  const oy = Math.round(y * o.cell - o.cell / 2) - (hat > 0 ? 4 : 0) * u + (Math.floor(t / 250) % 2) * u;
+  px(p, ox, oy, u, 4, -3, 4, 1, '#ffffff');
+  px(p, ox, oy, u, 5, -2, 2, 1, '#ffffff');
 }
 
 const ENEMY_ROWS: Record<EnemyKind, [string[], string[]]> = {
@@ -326,7 +322,7 @@ function drawDynamic(p: Painter, f: RenderFrame, o: DrawOptions): void {
   const u = o.cell / N;
   if (f.exit) drawExit(p, f.exit, t, o);
   f.doomed.forEach(([x, y], i) => {
-    if (i > 0 && Math.floor(t / 120) % 2 === 0) return; // the next one stays lit, the rest blink
+    if (i > 0 && Math.floor(t / 180) % 2 === 0) return; // the next one stays lit, the rest blink
     px(p, x * o.cell, y * o.cell, u, 1, 1, N - 2, N - 2, i === 0 ? '#ff3b5c' : '#a32a4a');
   });
   for (const up of f.powerUps) drawPowerUp(p, up.x, up.y, up.kind, t, o);
@@ -335,8 +331,9 @@ function drawDynamic(p: Painter, f: RenderFrame, o: DrawOptions): void {
   for (const e of f.enemies) drawEnemy(p, e, t, o);
   const order = f.players.filter((pl) => pl.alive).sort((a, b) => a.y - b.y);
   for (const pl of order) {
-    if (pl.shielded && Math.floor(t / 110) % 2 === 0) continue; // blink while nothing can hurt them
-    drawPlayer(p, PLAYER_COLORS[pl.id % PLAYER_COLORS.length], pl.x, pl.y, pl.facing, pl.moving, pl.id === f.you, t, o);
+    if (pl.shielded && Math.floor(t / 180) % 2 === 0) continue; // blink while nothing can hurt them
+    drawHero(p, { color: PLAYER_COLORS[pl.id % PLAYER_COLORS.length], hat: pl.hat, facing: pl.facing, moving: pl.moving }, pl.x, pl.y, t, o);
+    if (pl.id === f.you) drawYouMarker(p, pl.x, pl.y, pl.hat, t, o);
   }
   for (const b of f.bombs) if (b.z > 0) drawBomb(p, b, t, o);
 }
@@ -345,17 +342,26 @@ export const classicTheme: Theme = {
   id: 'classic',
   label: 'Piksel',
   ui: {
-    bg: '#0b1d2a',
-    panel: '#12354a',
-    panelBorder: '#2b6a8a',
-    text: '#f1f5f9',
-    muted: '#8fb3c7',
-    accent: '#ffd43b',
-    accentText: '#1a1300',
-    danger: '#ff6b6b',
+    bg: '#3f3870',
+    bgDeep: '#332d5e',
+    text: '#ffffff',
+    ink: '#14112b',
+    panel: '#262147',
+    panelText: '#ffffff',
+    muted: '#b9b1e6',
+    primary: '#3fd6c6',
+    primaryText: '#14112b',
+    secondary: '#ffb347',
+    secondaryText: '#14112b',
+    star: '#ffd23f',
+    heart: '#ff5d7a',
+    play: '#1d1938',
+    playText: '#ffffff',
   },
   playerColors: PLAYER_COLORS,
   particleShape: 'square',
   drawStatic,
   drawDynamic,
+  drawHero,
+  drawFoe: (p, kind, x, y, t, o) => drawEnemy(p, { id: 0, kind, x, y, facing: 'down' }, t, o),
 };

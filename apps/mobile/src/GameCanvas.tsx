@@ -14,6 +14,10 @@ interface Props {
   /** Space available for the board, in px. The board is scaled to fit. */
   width: number;
   height: number;
+  /** Freezes a local game (online games can't stop for one player). */
+  paused?: boolean;
+  /** Less movement: no screen shake. */
+  calm?: boolean;
   onEvents?: (events: GameEvent[], frame: RenderFrame) => void;
   /** ~4 times per second. */
   onFrame?: (frame: RenderFrame, fps: number, level: QualityLevel) => void;
@@ -36,10 +40,12 @@ const SLOW_STREAK_TO_DEGRADE = 45;
  * picture and only re-recorded when a block breaks; everything that moves is
  * recorded each frame. On slow phones the quality steps down by itself.
  */
-export function GameCanvas({ source, theme, quality, width, height, onEvents, onFrame }: Props) {
+export function GameCanvas({ source, theme, quality, width, height, paused, calm, onEvents, onFrame }: Props) {
   const [view, setView] = useState<ViewState>({ staticPic: null, dyn: null, w: 0, h: 0, sx: 0, sy: 0 });
   const sizeRef = useRef({ width, height });
   sizeRef.current = { width, height };
+  const mode = useRef({ paused, calm });
+  mode.current = { paused, calm };
   const cb = useRef({ onEvents, onFrame });
   cb.current = { onEvents, onFrame };
 
@@ -78,7 +84,7 @@ export function GameCanvas({ source, theme, quality, width, height, onEvents, on
       if (level === 0 && dt < 28) return; // low quality runs at 30 fps
       last = now;
 
-      source.update(now);
+      if (!mode.current.paused) source.update(now);
       const events = source.drainEvents();
       const frame = source.getFrame(now);
       if (!frame) return;
@@ -112,7 +118,7 @@ export function GameCanvas({ source, theme, quality, width, height, onEvents, on
         },
         { width: w, height: h },
       );
-      const shake = level === 2 ? effects.shakeOffset() : { x: 0, y: 0 };
+      const shake = level === 2 && !mode.current.calm ? effects.shakeOffset() : { x: 0, y: 0 };
       setView((prev) => {
         retire(prev.dyn);
         return { staticPic, dyn, w, h, sx: shake.x * cell, sy: shake.y * cell };

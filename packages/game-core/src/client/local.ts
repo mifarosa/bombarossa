@@ -5,6 +5,8 @@ import { GameEvent, diffEvents } from '../events';
 import { RenderFrame, renderBomb, worldPart } from '../frame';
 import { cloneState, createGame, step } from '../game';
 import { Dir, GameState, Input } from '../types';
+import { NICKNAMES } from '../nicknames';
+import { HATS } from '../rewards';
 import type { GameSource } from './source';
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -14,6 +16,8 @@ const MAX_QUEUED_EVENTS = 200;
 export interface LocalOptions {
   seed?: number;
   playerName?: string;
+  /** Index into HATS. */
+  hat?: number;
   /** Number of bots; 0 is a sandbox where you are alone and the match never ends. */
   bots?: number;
   skill?: BotSkill;
@@ -27,6 +31,7 @@ export class LocalGame implements GameSource {
   readonly state: GameState;
   private prev: GameState;
   private readonly names: string[];
+  private readonly hats: number[];
   private readonly skill: BotSkill;
   private dir: Dir | null = null;
   private bomb = false;
@@ -43,7 +48,11 @@ export class LocalGame implements GameSource {
       : createGame(seed, (opts.bots ?? 0) + 1);
     this.prev = cloneState(this.state);
     this.skill = opts.skill ?? 'normal';
-    this.names = this.state.players.map((_, i) => (i === 0 ? (opts.playerName ?? 'Sen') : `Bot ${i}`));
+    const you = opts.playerName ?? 'Sen';
+    const botNames = NICKNAMES.filter((n) => n !== you);
+    // Bots get a nickname and a hat too; both follow from the seed.
+    this.names = this.state.players.map((_, i) => (i === 0 ? you : botNames[(seed + i * 7) % botNames.length]));
+    this.hats = this.state.players.map((_, i) => (i === 0 ? (opts.hat ?? 0) : 1 + ((seed + i * 3) % (HATS.length - 1))));
   }
 
   /** Power-ups and lives to take along to the next adventure level. */
@@ -117,6 +126,7 @@ export class LocalGame implements GameSource {
           facing: p.facing,
           moving: p.moving,
           name: this.names[i],
+          hat: this.hats[i],
           shielded: p.shield > 0,
         };
       }),

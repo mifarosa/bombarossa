@@ -12,6 +12,7 @@ export interface PendingInput {
 /** A human seat in a room. Survives reconnects (identified by `token`). */
 export interface Slot {
   name: string;
+  hat: number;
   token: string;
   conn: Conn | null;
   queue: PendingInput[];

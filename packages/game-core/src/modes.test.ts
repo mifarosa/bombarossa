@@ -4,6 +4,7 @@ import {
   BATTLE_TICKS,
   BotSkill,
   GameState,
+  HATS,
   HALF,
   Input,
   LEVELS,
@@ -30,6 +31,9 @@ import {
   makeSnapshot,
   shrinkOrder,
   startingCarry,
+  starsFor,
+  hatsUnlocked,
+  withHelp,
   step,
 } from './index';
 
@@ -309,6 +313,32 @@ describe('adventure', () => {
   });
 });
 
+describe('rewards and help', () => {
+  const finished = (over: Partial<GameState>) => Object.assign(createAdventure(1, 0), { over: true, winner: 0, lives: 3 }, over);
+
+  it('always gives a star for finishing, more for unhurt and quick', () => {
+    const full = LEVELS[0].seconds * 30;
+    expect(starsFor(finished({ tick: 300, timeLeft: full - 300 }), 0, 3).total).toBe(3);
+    expect(starsFor(finished({ tick: full - 300, timeLeft: 300 }), 0, 3)).toMatchObject({ unhurt: true, quick: false, total: 2 });
+    expect(starsFor(finished({ lives: 1, tick: full * 2, timeLeft: 100 }), 0, 3)).toMatchObject({ unhurt: false, quick: false, total: 1 });
+    expect(starsFor(finished({ winner: null, lives: 0 }), 0, 3).total).toBe(0);
+  });
+
+  it('every hat can be reached and the first one comes right away', () => {
+    expect(hatsUnlocked(0)).toBe(1);
+    expect(hatsUnlocked(1)).toBe(2);
+    expect(hatsUnlocked(LEVELS.length * 3)).toBe(HATS.length);
+  });
+
+  it('makes a level easier after failed tries, up to a limit', () => {
+    const base = startingCarry(0);
+    expect(withHelp(base, 0)).toEqual(base);
+    expect(withHelp(base, 1).lives).toBe(base.lives + 1);
+    expect(withHelp(base, 3)).toMatchObject({ lives: base.lives + 2, maxBombs: base.maxBombs + 1, range: base.range + 1 });
+    expect(withHelp(base, 50)).toEqual(withHelp(base, 3));
+  });
+});
+
 describe('bot skills', () => {
   /** One bot of `skill` against three easy ones; returns its share of decided matches. */
   function winRate(skill: BotSkill, games: number): number {
@@ -331,7 +361,7 @@ describe('bot skills', () => {
 
   it('hard bots beat easy ones more often than chance', () => {
     expect(winRate('hard', 80)).toBeGreaterThan(0.33);
-  });
+  }, 30_000); // 80 full matches: slow on a busy machine
 
   it('pick up power-ups', () => {
     const s = arena(2);

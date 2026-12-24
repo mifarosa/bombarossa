@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   UNIT,
+  HATS,
   POWERUP_KINDS,
   SHRINK_START,
   createAdventure,
@@ -42,6 +43,7 @@ function frameFrom(s: GameState, timeMs: number): RenderFrame {
       facing: p.facing,
       moving: p.moving,
       name: `P${p.id}`,
+      hat: p.id % HATS.length,
       shielded: false,
     })),
     bombs: s.bombs.map((b) => renderBomb(b, 0)),

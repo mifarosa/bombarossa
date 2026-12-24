@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket as WsClient } from 'ws';
-import { OnlineGame, UNIT, type JoinMode, type OnlineStatus } from '@bombarossa/game-core';
-import { normalizeCode, sanitizeName } from './names.js';
+import { MAX_NAME_LENGTH, NICKNAMES, OnlineGame, isNickname, UNIT, type JoinMode, type OnlineStatus } from '@bombarossa/game-core';
+import { normalizeCode, safeHat, safeName } from './names.js';
 import { startServer, type RunningServer } from './server.js';
 
 let server: RunningServer;
@@ -39,13 +39,17 @@ function pump(games: OnlineGame[]): () => void {
 }
 
 describe('names', () => {
-  it('sanitizes player names', () => {
-    expect(sanitizeName('  Ali   Veli  ')).toBe('Ali Veli');
-    expect(sanitizeName('<script>alert(1)</script>')).toBe('scriptalert1');
-    expect(sanitizeName('x'.repeat(50))).toHaveLength(12);
-    expect(sanitizeName('')).toBe('Oyuncu');
-    expect(sanitizeName(123)).toBe('Oyuncu');
-    expect(sanitizeName('Çağrı Şükrü')).toBe('Çağrı Şükrü');
+  it('lets only listed nicknames through', () => {
+    expect(safeName('Karpuz')).toBe('Karpuz');
+    for (const bad of ['Ali Veli 3-B', '<script>', '', 42, undefined, 'karpuz ']) {
+      expect(isNickname(safeName(bad))).toBe(true);
+    }
+    expect(NICKNAMES.every((n) => n.length <= MAX_NAME_LENGTH)).toBe(true);
+    expect(new Set(NICKNAMES).size).toBe(NICKNAMES.length);
+  });
+
+  it('checks the hat', () => {
+    expect([safeHat(3), safeHat(-1), safeHat(999), safeHat('2'), safeHat(1.5)]).toEqual([3, 0, 0, 0, 0]);
   });
 
   it('normalizes room codes', () => {
@@ -59,16 +63,16 @@ describe('names', () => {
 
 describe('rooms and lobby', () => {
   it('creates a room with a code that a friend can join', async () => {
-    const host = connect({ kind: 'create' }, 'Host');
+    const host = connect({ kind: 'create' }, 'Karpuz');
     await waitFor(statusIs(host, 'lobby'), 'host in lobby');
     expect(host.code).toMatch(/^[A-HJ-NP-Z]{4}$/);
     expect(host.lobby?.host).toBe(true);
 
-    const friend = connect({ kind: 'join', code: host.code.toLowerCase() }, 'Friend');
+    const friend = connect({ kind: 'join', code: host.code.toLowerCase() }, 'Simit');
     await waitFor(statusIs(friend, 'lobby'), 'friend in lobby');
     await waitFor(() => host.lobby?.players.length === 2, 'host sees friend');
     expect(friend.lobby?.host).toBe(false);
-    expect(host.lobby?.players.map((p) => p.name)).toEqual(['Host', 'Friend']);
+    expect(host.lobby?.players.map((p) => p.name)).toEqual(['Karpuz', 'Simit']);
   });
 
   it('rejects unknown codes', async () => {
@@ -92,7 +96,7 @@ describe('rooms and lobby', () => {
   });
 
   it('needs two players unless bots are on, and only the host may start', async () => {
-    const host = connect({ kind: 'create' }, 'Host');
+    const host = connect({ kind: 'create' }, 'Karpuz');
     await waitFor(statusIs(host, 'lobby'), 'host');
     host.startMatch();
     await waitFor(() => host.error?.code === 'need_players', 'need_players error');
@@ -105,7 +109,7 @@ describe('rooms and lobby', () => {
   });
 
   it('starts a 2-player match without bots and sends snapshots', async () => {
-    const host = connect({ kind: 'create' }, 'Host');
+    const host = connect({ kind: 'create' }, 'Karpuz');
     await waitFor(statusIs(host, 'lobby'), 'host');
     const friend = connect({ kind: 'join', code: host.code }, 'Friend');
     await waitFor(() => host.lobby?.players.length === 2, 'both in lobby');
@@ -153,7 +157,7 @@ describe('rooms and lobby', () => {
   });
 
   it('a started match is no longer joinable', async () => {
-    const host = connect({ kind: 'create' }, 'Host');
+    const host = connect({ kind: 'create' }, 'Karpuz');
     await waitFor(statusIs(host, 'lobby'), 'host');
     host.setBots(true);
     await waitFor(() => host.lobby?.bots === true, 'bots enabled');
@@ -167,7 +171,7 @@ describe('rooms and lobby', () => {
 
 describe('gameplay over the network', () => {
   it('moves the local player instantly (prediction) and stays in sync with the server', async () => {
-    const host = connect({ kind: 'create' }, 'Host');
+    const host = connect({ kind: 'create' }, 'Karpuz');
     await waitFor(statusIs(host, 'lobby'), 'host');
     const friend = connect({ kind: 'join', code: host.code }, 'Friend');
     await waitFor(() => host.lobby?.players.length === 2, 'both in lobby');
@@ -198,7 +202,7 @@ describe('gameplay over the network', () => {
   });
 
   it('places a bomb and reports the sound event once', async () => {
-    const host = connect({ kind: 'create' }, 'Host');
+    const host = connect({ kind: 'create' }, 'Karpuz');
     await waitFor(statusIs(host, 'lobby'), 'host');
     host.setBots(true);
     await waitFor(() => host.lobby?.bots === true, 'bots');
@@ -216,7 +220,7 @@ describe('gameplay over the network', () => {
   });
 
   it('carries the action button and abilities over the wire', async () => {
-    const host = connect({ kind: 'create' }, 'Host');
+    const host = connect({ kind: 'create' }, 'Karpuz');
     await waitFor(statusIs(host, 'lobby'), 'host');
     host.setBots(true, 'hard');
     await waitFor(() => host.lobby?.skill === 'hard', 'bot skill');
@@ -238,7 +242,7 @@ describe('gameplay over the network', () => {
   });
 
   it('lets a client reconnect with its token and continue the same match', async () => {
-    const host = connect({ kind: 'create' }, 'Host');
+    const host = connect({ kind: 'create' }, 'Karpuz');
     await waitFor(statusIs(host, 'lobby'), 'host');
     host.setBots(true);
     await waitFor(() => host.lobby?.bots === true, 'bots');
