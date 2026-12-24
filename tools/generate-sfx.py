@@ -120,6 +120,26 @@ def countdown():
     return normalize(tone(880, 0.12, 12), 0.6)
 
 
+def enemy():
+    t = t_axis(0.22)
+    return normalize(fade(sweep(300, 900, t, 1.6) * env_exp(t, 9) + lowpass(rng.standard_normal(len(t)), 2500) * env_exp(t, 30) * 0.4), 0.7)
+
+
+def exit_open():
+    parts = [tone(f, 0.1, 9) for f in (587.33, 880.0, 1174.66)] + [tone(1567.98, 0.45, 4)]
+    return normalize(np.concatenate(parts), 0.7)
+
+
+def alarm():
+    parts = [tone(f, 0.16, 4, ((1, 1.0), (3, 0.35))) for f in (740, 554, 740, 554)]
+    return normalize(np.concatenate(parts), 0.7)
+
+
+def wall():
+    t = t_axis(0.2)
+    return normalize(fade(sweep(140, 45, t, 0.5) * env_exp(t, 18) + lowpass(rng.standard_normal(len(t)), 900) * env_exp(t, 25)), 0.8)
+
+
 SOUNDS = {
     'place': place,
     'explosion': explosion,
@@ -129,6 +149,10 @@ SOUNDS = {
     'lose': lose,
     'click': click,
     'countdown': countdown,
+    'enemy': enemy,
+    'exit': exit_open,
+    'alarm': alarm,
+    'wall': wall,
 }
 
 if __name__ == '__main__':

@@ -1,15 +1,15 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { GameEvent, GameSource, RenderFrame } from '@bombarossa/game-core';
+import type { GameEvent, GameSource, Loadout, RenderFrame } from '@bombarossa/game-core';
 import { GameCanvas } from './GameCanvas';
 import { TouchControls } from './TouchControls';
 import { haptics } from './haptics';
 import { useSettings } from './settings';
 import { sounds } from './sound';
 import { Button } from './ui';
-import type { QualityLevel } from './render/theme';
+import { POWERUP_COLORS, type QualityLevel } from './render/theme';
 
 interface Props {
   source: GameSource;
@@ -21,6 +21,10 @@ interface Props {
   subtitle?: string;
   /** Online latency, shown next to the HUD when known. */
   rttMs?: number;
+  /** Called once when you win. */
+  onWin?: () => void;
+  /** Adventure: go on to the next level. Offered after winning, instead of a restart. */
+  onNext?: () => void;
   /** Shown under the result when there is no restart button (e.g. only the host can restart). */
   overHint?: string;
 }
@@ -31,16 +35,42 @@ interface HudPlayer {
   alive: boolean;
 }
 
+interface Hud {
+  players: HudPlayer[];
+  mode: RenderFrame['mode'];
+  secondsLeft: number | null;
+  shrinking: boolean;
+  lives: number;
+  enemies: number;
+  exitOpen: boolean;
+  loadout: Loadout;
+  over: boolean;
+  winner: number | null;
+  fps: number;
+  level: QualityLevel;
+}
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+/** What the player carries, e.g. "💣2 🔥3 👟". */
+function loadoutText(l: Loadout): string {
+  return [`💣${l.maxBombs}`, `🔥${l.range}`, l.kick && '👟', l.throw && '🤾', l.remote && '📡'].filter(Boolean).join('  ');
+}
+
+function resultOf(hud: Hud, you: number): { title: string; won: boolean } {
+  const won = hud.winner === you;
+  if (hud.mode === 'adventure') return { title: won ? 'Bölüm geçildi! 🎉' : 'Canların bitti', won };
+  if (won) return { title: 'Kazandın! 🎉', won };
+  if (hud.winner === null) return { title: 'Berabere', won };
+  return { title: `${hud.players.find((p) => p.id === hud.winner)?.name ?? 'Rakip'} kazandı`, won };
+}
+
 /** One running match: canvas, touch controls, HUD, sound/haptics and the result overlay. */
-export function Match({ source, onExit, onRestart, restartLabel = 'Tekrar oyna', subtitle, rttMs, overHint }: Props) {
+export function Match({ source, onExit, onRestart, restartLabel = 'Tekrar oyna', subtitle, rttMs, onWin, onNext, overHint }: Props) {
   useKeepAwake();
   const { settings, theme } = useSettings();
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const [hud, setHud] = useState<{ players: HudPlayer[]; over: boolean; winner: number | null; fps: number; level: QualityLevel } | null>(
-    null,
-  );
-  const youRef = useRef(source.you);
-  youRef.current = source.you;
+  const [hud, setHud] = useState<Hud | null>(null);
 
   const handleEvents = useCallback(
     (events: GameEvent[], frame: RenderFrame) => {
@@ -71,19 +101,44 @@ export function Match({ source, onExit, onRestart, restartLabel = 'Tekrar oyna',
             sounds.play('death', ev.playerId === you ? 1 : 0.6);
             if (ev.playerId === you) haptics.heavy();
             break;
+          case 'enemyDied':
+            sounds.play('enemy');
+            haptics.light();
+            break;
+          case 'exitOpened':
+            sounds.play('exit');
+            haptics.success();
+            break;
+          case 'shrinkStarted':
+            sounds.play('alarm');
+            haptics.medium();
+            break;
+          case 'wallFell':
+            sounds.play('wall', 0.5);
+            break;
           case 'gameOver':
             sounds.play(ev.winner === you ? 'win' : 'lose');
-            if (ev.winner === you) haptics.success();
+            if (ev.winner === you) {
+              haptics.success();
+              onWin?.();
+            }
             break;
         }
       }
     },
-    [],
+    [onWin],
   );
 
   const handleFrame = useCallback((frame: RenderFrame, fps: number, level: QualityLevel) => {
     setHud({
       players: frame.players.map((p) => ({ id: p.id, name: p.name, alive: p.alive })),
+      mode: frame.mode,
+      secondsLeft: frame.secondsLeft,
+      shrinking: frame.shrinking,
+      lives: frame.lives,
+      enemies: frame.enemies.length,
+      exitOpen: frame.exit?.open ?? false,
+      loadout: frame.loadout,
       over: frame.over,
       winner: frame.winner,
       fps,
@@ -92,20 +147,28 @@ export function Match({ source, onExit, onRestart, restartLabel = 'Tekrar oyna',
   }, []);
 
   const you = source.you;
-  const result =
-    hud?.over === true
-      ? hud.winner === you
-        ? { title: 'Kazandın! 🎉', tone: theme.ui.accent }
-        : hud.winner === null
-          ? { title: 'Berabere', tone: theme.ui.muted }
-          : { title: `${hud.players.find((p) => p.id === hud.winner)?.name ?? 'Rakip'} kazandı`, tone: theme.ui.danger }
+  const result = hud?.over ? resultOf(hud, you) : null;
+  const adventure = hud?.mode === 'adventure';
+  const action = hud?.loadout.throw
+    ? { icon: '🤾', color: POWERUP_COLORS.throw }
+    : hud?.loadout.remote
+      ? { icon: '📡', color: POWERUP_COLORS.remote }
       : null;
+  const goal = !adventure
+    ? null
+    : hud.enemies > 0
+      ? `👾 ${hud.enemies} düşman`
+      : hud.exitOpen
+        ? '🚪 Çıkış açık!'
+        : '🚪 Çıkışı bul';
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.ui.bg }]}>
       <View style={styles.hud}>
         <View style={styles.chips}>
-          {hud?.players.map((p) => (
+          {adventure && <Text style={[styles.status, { color: theme.ui.text }]}>{'❤️'.repeat(hud.lives)}</Text>}
+          {goal && <Text style={[styles.status, { color: theme.ui.text }]}>{goal}</Text>}
+          {!adventure && hud?.players.map((p) => (
             <View key={p.id} style={[styles.chip, { backgroundColor: theme.ui.panel, opacity: p.alive ? 1 : 0.4 }]}>
               <View style={[styles.dot, { backgroundColor: theme.playerColors[p.id % theme.playerColors.length] }]} />
               <Text style={[styles.chipText, { color: theme.ui.text, textDecorationLine: p.alive ? 'none' : 'line-through' }]} numberOfLines={1}>
@@ -114,17 +177,25 @@ export function Match({ source, onExit, onRestart, restartLabel = 'Tekrar oyna',
             </View>
           ))}
         </View>
+        {hud && hud.secondsLeft !== null && (
+          <Text style={[styles.clock, { color: hud.shrinking || hud.secondsLeft <= 20 ? theme.ui.danger : theme.ui.text }]}>
+            {clock(hud.secondsLeft)}
+          </Text>
+        )}
         <Pressable onPress={onExit} hitSlop={14} style={[styles.exit, { backgroundColor: theme.ui.panel }]}>
           <Text style={{ color: theme.ui.text, fontSize: 16, fontWeight: '800' }}>✕</Text>
         </Pressable>
       </View>
-      {(subtitle || (settings.showFps && hud) || rttMs) && (
-        <Text style={[styles.sub, { color: theme.ui.muted }]}>
-          {[subtitle, rttMs ? `${Math.round(rttMs)} ms` : null, settings.showFps && hud ? `${Math.round(hud.fps)} fps · kalite ${hud.level}` : null]
-            .filter(Boolean)
-            .join('  ·  ')}
-        </Text>
-      )}
+      <Text style={[styles.sub, { color: hud?.shrinking ? theme.ui.danger : theme.ui.muted }]}>
+        {[
+          hud?.shrinking ? '⚠️ Duvarlar düşüyor' : subtitle,
+          hud && loadoutText(hud.loadout),
+          rttMs ? `${Math.round(rttMs)} ms` : null,
+          settings.showFps && hud ? `${Math.round(hud.fps)} fps · kalite ${hud.level}` : null,
+        ]
+          .filter(Boolean)
+          .join('  ·  ')}
+      </Text>
 
       <View style={styles.board} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {box.w > 0 && (
@@ -142,13 +213,24 @@ export function Match({ source, onExit, onRestart, restartLabel = 'Tekrar oyna',
 
       <View style={styles.controlsSpace} />
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        <TouchControls onDir={source.setDir.bind(source)} onBomb={source.pressBomb.bind(source)} accent={theme.ui.accent} />
+        <TouchControls
+          onDir={source.setDir.bind(source)}
+          onBomb={source.pressBomb.bind(source)}
+          action={action ? { ...action, onPress: source.pressAction.bind(source) } : undefined}
+          accent={theme.ui.accent}
+        />
       </View>
 
       {result && (
         <View style={styles.overlay}>
-          <Text style={[styles.resultTitle, { color: result.tone }]}>{result.title}</Text>
-          {onRestart ? <Button label={restartLabel} onPress={onRestart} /> : overHint ? <Text style={{ color: theme.ui.muted, fontSize: 15 }}>{overHint}</Text> : null}
+          <Text style={[styles.resultTitle, { color: result.won ? theme.ui.accent : theme.ui.text }]}>{result.title}</Text>
+          {result.won && onNext ? (
+            <Button label="Sonraki bölüm" onPress={onNext} />
+          ) : onRestart ? (
+            <Button label={restartLabel} onPress={onRestart} />
+          ) : overHint ? (
+            <Text style={{ color: theme.ui.muted, fontSize: 15 }}>{overHint}</Text>
+          ) : null}
           <Button label="Menü" variant="secondary" onPress={onExit} />
         </View>
       )}
@@ -159,6 +241,8 @@ export function Match({ source, onExit, onRestart, restartLabel = 'Tekrar oyna',
 const styles = StyleSheet.create({
   root: { flex: 1 },
   hud: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, gap: 8, zIndex: 5 },
+  status: { fontSize: 15, fontWeight: '800', marginRight: 6 },
+  clock: { fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'] },
   chips: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, maxWidth: 110 },
   dot: { width: 10, height: 10, borderRadius: 5 },

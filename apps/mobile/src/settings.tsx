@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { BotSkill } from '@bombarossa/game-core';
 import { DEFAULT_SERVER_URL } from './config';
 import { haptics } from './haptics';
 import { cartoonTheme } from './render/cartoon';
@@ -17,6 +18,9 @@ export interface Settings {
   quality: QualitySetting;
   showFps: boolean;
   serverUrl: string;
+  botSkill: BotSkill;
+  /** Highest adventure level that may be started (0-based). */
+  unlockedLevel: number;
 }
 
 const DEFAULTS: Settings = {
@@ -27,6 +31,8 @@ const DEFAULTS: Settings = {
   quality: 'auto',
   showFps: false,
   serverUrl: DEFAULT_SERVER_URL,
+  botSkill: 'normal',
+  unlockedLevel: 0,
 };
 
 const KEY = 'bombarossa.settings.v1';

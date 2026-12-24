@@ -2,7 +2,8 @@ import { useEffect, useReducer, useState } from 'react';
 import { ActivityIndicator, Share, StyleSheet, Text, View } from 'react-native';
 import { OnlineGame, type JoinMode } from '@bombarossa/game-core';
 import { Match } from './Match';
-import { Button, Field, Row, Screen, Toggle } from './ui';
+import { SKILL_OPTIONS } from './screens';
+import { Button, Field, Row, Screen, Segmented, Toggle } from './ui';
 import { useSettings } from './settings';
 
 const ERRORS: Record<string, string> = {
@@ -168,6 +169,11 @@ function Lobby({ game, onExit }: { game: OnlineGame; onExit: () => void }) {
         {!lobby.quick && lobby.host && (
           <Row label="Botlarla doldur" hint="Boş yerler botlarla dolsun (en az 4 kişilik oyun)">
             <Toggle value={lobby.bots} onChange={(on) => game.setBots(on)} />
+          </Row>
+        )}
+        {!lobby.quick && lobby.host && lobby.bots && (
+          <Row label="Bot zorluğu">
+            <Segmented value={lobby.skill} onChange={(skill) => game.setBots(true, skill)} options={SKILL_OPTIONS} />
           </Row>
         )}
         {err ? <Text style={{ color: theme.ui.danger, textAlign: 'center' }}>{err}</Text> : null}

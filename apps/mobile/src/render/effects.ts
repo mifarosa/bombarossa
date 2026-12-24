@@ -1,6 +1,6 @@
-import type { GameEvent, PowerUpKind } from '@bombarossa/game-core';
+import type { GameEvent } from '@bombarossa/game-core';
 import type { Painter } from './painter';
-import type { QualityLevel } from './theme';
+import { ENEMY_COLORS, POWERUP_COLORS, type QualityLevel } from './theme';
 
 interface Particle {
   x: number; // cells
@@ -16,7 +16,6 @@ interface Particle {
 
 const EXPLOSION_COLORS = ['#fff3bf', '#ffd43b', '#ff922b', '#ff6a1a'];
 const DEBRIS_COLORS = ['#e0963f', '#b9742c', '#8a4d17', '#f2c27c'];
-const POWERUP_COLORS: Record<PowerUpKind, string> = { bomb: '#74a9ff', range: '#ff7b7b', speed: '#ffd43b' };
 const MAX_PARTICLES = 160;
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -48,6 +47,16 @@ export class Effects {
       case 'playerDied':
         this.burst(ev.x + 0.5, ev.y + 0.5, n(22), [playerColors[ev.playerId % playerColors.length], '#ffffff'], 2, 5.5, 600, 950, 0.12, 0.26, 6);
         if (quality === 2) this.shake = Math.min(0.2, this.shake + 0.08);
+        break;
+      case 'enemyDied':
+        this.burst(ev.x + 0.5, ev.y + 0.5, n(16), [ENEMY_COLORS[ev.kind], '#ffffff'], 1.5, 4.5, 450, 750, 0.12, 0.24, 5);
+        break;
+      case 'exitOpened':
+        this.burst(ev.x + 0.5, ev.y + 0.5, n(20), ['#7ef9d6', '#ffffff'], 1.5, 4, 600, 900, 0.1, 0.2, -3);
+        break;
+      case 'wallFell':
+        this.burst(ev.x + 0.5, ev.y + 0.9, n(6), ['#d8d3ea', '#a9a2c6'], 1, 2.5, 250, 450, 0.1, 0.2, 0);
+        if (quality === 2) this.shake = Math.min(0.2, this.shake + 0.04);
         break;
       default:
         break;

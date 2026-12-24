@@ -9,6 +9,10 @@ const FILES = {
   lose: require('../assets/sfx/lose.wav'),
   click: require('../assets/sfx/click.wav'),
   countdown: require('../assets/sfx/countdown.wav'),
+  enemy: require('../assets/sfx/enemy.wav'),
+  exit: require('../assets/sfx/exit.wav'),
+  alarm: require('../assets/sfx/alarm.wav'),
+  wall: require('../assets/sfx/wall.wav'),
 } as const;
 
 export type SoundName = keyof typeof FILES;
@@ -23,6 +27,10 @@ const POOL: Record<SoundName, number> = {
   lose: 1,
   click: 2,
   countdown: 1,
+  enemy: 2,
+  exit: 1,
+  alarm: 1,
+  wall: 3,
 };
 
 /** Small pool of preloaded players per sound so rapid effects (explosions) can overlap. */

@@ -1,6 +1,6 @@
 # Bombarossa
 
-Online + single-player Bomberman-style game for iOS and Android (Expo / React Native + Skia).
+An original bomb-and-maze arcade game, online and single-player, for iOS and Android (Expo / React Native + Skia).
 
 ```
 packages/game-core   game logic shared by client and server: movement, bombs, bots, snapshots,
@@ -12,12 +12,15 @@ tools/               sound-effect generator and a software-rasteriser theme prev
 ```
 
 ## Features
-- Smooth, classic Bomberman movement (corner sliding, walk off your own bomb), 5.1 cells/s
-- 1-5 bots offline, or an empty "antrenman" map; 2-6 players online (13x11 arena, 15x13 for 5-6)
+- Smooth grid movement (corner sliding, walk off your own bomb), 5.1 cells/s
+- **Macera**: 8 levels, three enemy kinds (Zıpır wanders, Avcı hunts, Sızıntı seeps through crates), 3 lives, a clock, a hidden exit; power-ups carry over
+- **Bot Savaşı**: 1-5 bots (easy/normal/hard), or training without bots; 2-6 players online (13x11 arena, 15x13 for 5-6)
+- Battles last at most 2:30; for the last 50 seconds walls drop in a spiral from the edge
+- Power-ups: bomb, range, speed, kick, throw, remote (the last two use the second button)
 - Online: **room codes**, lobby, host starts the match (optionally fills with bots), **quick match**, reconnect after a dropped connection
 - Server-authoritative with client-side prediction for your own player and interpolation for the others
 - Floating joystick on the left half, tap anywhere on the right half to drop a bomb, haptics
-- Themes: cartoon (default) and classic pixel; automatic quality fallback for slow phones (e.g. Redmi 9C); optional FPS counter
+- Themes: cartoon (default) and pixel; automatic quality fallback for slow phones (e.g. Redmi 9C); optional FPS counter
 - Generated sound effects (no licensing issues), settings persisted on the device
 
 ## Local development

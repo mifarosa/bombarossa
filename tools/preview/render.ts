@@ -6,6 +6,13 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   UNIT,
+  POWERUP_KINDS,
+  SHRINK_START,
+  createAdventure,
+  createEnemy,
+  createPlayer,
+  renderBomb,
+  worldPart,
   createGame,
   botInput,
   step,
@@ -25,10 +32,7 @@ mkdirSync(out, { recursive: true });
 
 function frameFrom(s: GameState, timeMs: number): RenderFrame {
   return {
-    tick: s.tick,
-    width: s.width,
-    height: s.height,
-    tiles: s.tiles,
+    ...worldPart(s, 0),
     tilesVersion: 0,
     players: s.players.map((p) => ({
       id: p.id,
@@ -38,13 +42,10 @@ function frameFrom(s: GameState, timeMs: number): RenderFrame {
       facing: p.facing,
       moving: p.moving,
       name: `P${p.id}`,
+      shielded: false,
     })),
-    bombs: s.bombs.map((b) => ({ id: b.id, x: b.x, y: b.y, timer: b.timer })),
-    flames: s.flames,
-    powerUps: s.powerUps,
-    over: s.over,
-    winner: s.winner,
-    you: 0,
+    bombs: s.bombs.map((b) => renderBomb(b, 0)),
+    enemies: s.enemies.map((e) => ({ id: e.id, kind: e.kind, x: e.x / UNIT, y: e.y / UNIT, facing: e.facing })),
     timeMs,
   };
 }
@@ -95,42 +96,28 @@ function renderSheet(theme: Theme, name: string, quality: QualityLevel): void {
   s.width = w;
   s.height = h;
   s.tiles = new Array(w * h).fill(Tile.Empty);
-  for (let x = 0; x < w; x++) s.tiles[x] = s.tiles[(h - 1) * w + x] = Tile.Wall;
+  for (let x = 0; x < w; x++) s.tiles[x] = Tile.Wall;
   s.tiles[1 * w + 8] = Tile.Block;
-  s.tiles[2 * w + 8] = Tile.Wall;
+  const rest = { owner: 0, range: 2, pass: [], remote: false, dir: null, off: 0, air: 0, flight: 0 };
   s.bombs = [
-    { id: 1, owner: 0, x: 0, y: 1, timer: 80, range: 2, pass: [] },
-    { id: 2, owner: 0, x: 1, y: 1, timer: 20, range: 2, pass: [] },
+    { ...rest, id: 1, x: 0, y: 1, timer: 80 },
+    { ...rest, id: 2, x: 1, y: 1, timer: 20 },
+    { ...rest, id: 3, x: 6, y: 3, timer: 80, remote: true },
+    { ...rest, id: 4, x: 8, y: 4, timer: 80, dir: 'right', air: 6, flight: 3 },
   ];
-  s.flames = [
-    { x: 2, y: 1, ttl: 8 },
-    { x: 3, y: 1, ttl: 14 },
-    { x: 4, y: 1, ttl: 3 },
-  ];
-  s.powerUps = [
-    { x: 5, y: 1, kind: 'bomb' },
-    { x: 6, y: 1, kind: 'range' },
-    { x: 7, y: 1, kind: 'speed' },
-  ];
+  s.flames = [{ x: 2, y: 1, ttl: 8 }];
+  s.powerUps = POWERUP_KINDS.map((kind, i) => ({ x: (3 + i) % 9, y: i < 5 ? 1 : 3, kind }));
+  s.powerUps[5] = { x: 5, y: 3, kind: 'remote' };
   const faces = ['down', 'left', 'right', 'up'] as const;
-  s.players = faces.flatMap((facing, i) =>
-    [false, true].map((moving, j) => ({
-      id: i * 2 + j,
-      x: (1 + i * 2 + j * 0 + 0.5) * UNIT,
-      y: (2.5 + j) * UNIT,
-      alive: true,
-      maxBombs: 1,
-      range: 2,
-      speed: 170,
-      facing,
-      moving,
-    })),
-  );
-  // spread players over the grid
-  s.players.forEach((p, i) => {
-    p.x = (0.5 + (i % 8)) * UNIT;
-    p.y = (2.5 + Math.floor(i / 8)) * UNIT;
-  });
+  s.players = Array.from({ length: 8 }, (_, i) => ({
+    ...createPlayer(i, i, 2),
+    facing: faces[i >> 1],
+    moving: i % 2 === 1,
+  }));
+  s.enemies = [createEnemy(0, 'wander', 0, 3), createEnemy(1, 'wander', 1, 3), createEnemy(2, 'hunter', 2, 3), createEnemy(3, 'seeper', 3, 3), createEnemy(4, 'seeper', 4, 3)];
+  s.enemies[0].facing = 'right';
+  s.enemies[2].facing = 'left';
+  s.exit = { x: 1, y: 4 };
   const f = frameFrom(s, 300);
   f.you = 0;
   const p = new RasterPainter(w * cell, h * cell, 2);
@@ -141,7 +128,7 @@ function renderSheet(theme: Theme, name: string, quality: QualityLevel): void {
   // same sheet a moment later (animation frame 2)
   const p2 = new RasterPainter(w * cell, h * cell, 2);
   p2.clear('#000000');
-  const f2 = { ...f, timeMs: 300 + 140 };
+  const f2 = { ...f, timeMs: 300 + 140, exit: f.exit && { ...f.exit, open: true } };
   theme.drawStatic(p2, f2, { cell, quality });
   theme.drawDynamic(p2, f2, { cell, quality });
   p2.save_png(join(out, `${name}-b.png`));
@@ -167,7 +154,24 @@ function renderEffects(theme: Theme, s: GameState, cell: number, name: string): 
   p.save_png(join(out, `${name}.png`));
 }
 
+function adventureScene(): GameState {
+  const s = createAdventure(12, 4);
+  for (let i = 0; i < 60; i++) step(s);
+  s.tiles[s.exit!.y * s.width + s.exit!.x] = Tile.Empty;
+  return s;
+}
+
+function shrinkScene(): GameState {
+  const s = midGame(4, 5);
+  s.over = false;
+  s.timeLeft = SHRINK_START;
+  for (let i = 0; i < 160; i++) step(s);
+  return s;
+}
+
 for (const theme of [cartoonTheme, classicTheme]) {
+  renderBoard(theme, adventureScene(), 44, 2, `${theme.id}-adventure`);
+  renderBoard(theme, shrinkScene(), 44, 2, `${theme.id}-shrink`);
   renderEffects(theme, midGame(4, 5), 56, `${theme.id}-effects`);
   renderBoard(theme, midGame(4, 5), 56, 2, `${theme.id}-board4`);
   renderBoard(theme, midGame(6, 8), 48, 2, `${theme.id}-board6`);
