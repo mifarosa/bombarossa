@@ -10,6 +10,8 @@ export interface GameSource {
   getFrame(nowMs: number): RenderFrame | null;
   setDir(dir: Dir | null): void;
   pressBomb(): void;
+  /** Second button: throw or detonate. Does nothing without one of those abilities. */
+  pressAction(): void;
   /** Sound/effect events since the last call. */
   drainEvents(): GameEvent[];
 }

@@ -1,13 +1,13 @@
 import {
   BASE_SPEED,
-  BOMB_TIMER,
-  FLAME_TTL,
+  BATTLE_TICKS,
   HALF,
+  INVULNERABLE_TICKS,
   MAX_BOMBS,
   MAX_PLAYERS,
   MAX_RANGE,
   MAX_SPEED,
-  POWERUP_CHANCE,
+  RESPAWN_TICKS,
   SPEED_STEP,
   START_BOMBS,
   START_RANGE,
@@ -15,107 +15,84 @@ import {
   mapSizeFor,
   spawnsFor,
 } from './constants';
+import { explodeDueBombs, moveBombs, placeBomb, tryKick, useAction } from './bombs';
+import { burnEnemies, moveEnemies, touchesEnemy } from './enemies';
+import { DIRS, cellOf, centerOf, isInCell, isSolid, overlapsCell, tileAt } from './grid';
 import { generateTiles } from './map';
-import { nextRandom } from './rng';
-import { Bomb, Dir, GameState, Input, NO_INPUT, Player, PowerUpKind, Tile } from './types';
+import { shrinkArena } from './shrink';
+import { Dir, GameState, Input, NO_INPUT, Player, Tile } from './types';
 
-export const DIRS: Record<Dir, readonly [number, number]> = {
-  up: [0, -1],
-  down: [0, 1],
-  left: [-1, 0],
-  right: [1, 0],
-};
-export const DIR_LIST: Dir[] = ['up', 'down', 'left', 'right'];
-const POWERUP_KINDS: PowerUpKind[] = ['bomb', 'range', 'speed'];
-
-export function idx(width: number, x: number, y: number): number {
-  return y * width + x;
+export function createPlayer(id: number, x: number, y: number): Player {
+  return {
+    id,
+    x: centerOf(x),
+    y: centerOf(y),
+    alive: true,
+    maxBombs: START_BOMBS,
+    range: START_RANGE,
+    speed: BASE_SPEED,
+    facing: 'down',
+    moving: false,
+    kick: false,
+    throw: false,
+    remote: false,
+    shield: 0,
+  };
 }
 
-export function cellOf(units: number): number {
-  return Math.floor(units / UNIT);
+/** A state with everything that varies between modes left at its neutral value. */
+export function blankState(width: number, height: number, tiles: number[], rng: number): GameState {
+  return {
+    tick: 0,
+    width,
+    height,
+    tiles,
+    players: [],
+    bombs: [],
+    flames: [],
+    powerUps: [],
+    rng,
+    nextBombId: 1,
+    mode: 'battle',
+    timeLeft: -1,
+    shrunk: 0,
+    enemies: [],
+    exit: null,
+    gifts: [],
+    lives: 0,
+    respawnIn: 0,
+    over: false,
+    winner: null,
+  };
 }
 
-export function inBounds(state: Pick<GameState, 'width' | 'height'>, x: number, y: number): boolean {
-  return x >= 0 && y >= 0 && x < state.width && y < state.height;
-}
-
-/** Creates a new match for 1..6 players (1 = sandbox that never ends). */
+/** Creates a battle for 2..6 players, or a sandbox that never ends for 1. */
 export function createGame(seed: number, playerCount: number): GameState {
   if (playerCount < 1 || playerCount > MAX_PLAYERS) {
     throw new Error(`playerCount must be 1..${MAX_PLAYERS}`);
   }
   const { width, height } = mapSizeFor(playerCount);
   const { tiles, rng } = generateTiles(seed, width, height, playerCount);
-  const spawns = spawnsFor(width, height);
-  const players: Player[] = [];
-  for (let id = 0; id < playerCount; id++) {
-    const [sx, sy] = spawns[id];
-    players.push({
-      id,
-      x: sx * UNIT + UNIT / 2,
-      y: sy * UNIT + UNIT / 2,
-      alive: true,
-      maxBombs: START_BOMBS,
-      range: START_RANGE,
-      speed: BASE_SPEED,
-      facing: 'down',
-      moving: false,
-    });
-  }
-  return {
-    tick: 0,
-    width,
-    height,
-    tiles,
-    players,
-    bombs: [],
-    flames: [],
-    powerUps: [],
-    rng,
-    nextBombId: 1,
-    over: false,
-    winner: null,
-  };
-}
-
-export function bombAt(state: GameState, x: number, y: number): Bomb | undefined {
-  return state.bombs.find((b) => b.x === x && b.y === y);
-}
-
-/** Whether a cell blocks the given player (walls, blocks, and bombs they can't pass through). */
-export function isSolid(state: GameState, cx: number, cy: number, playerId: number): boolean {
-  if (!inBounds(state, cx, cy)) return true;
-  if (state.tiles[idx(state.width, cx, cy)] !== Tile.Empty) return true;
-  const b = bombAt(state, cx, cy);
-  return !!b && !b.pass.includes(playerId);
-}
-
-/** Cells that can be walked on at all (ignores pass-through rights). Used by bots. */
-export function isWalkable(state: GameState, x: number, y: number): boolean {
-  return inBounds(state, x, y) && state.tiles[idx(state.width, x, y)] === Tile.Empty && !bombAt(state, x, y);
-}
-
-function overlapsCell(p: Pick<Player, 'x' | 'y'>, cx: number, cy: number): boolean {
-  return (
-    p.x - HALF < (cx + 1) * UNIT &&
-    p.x + HALF > cx * UNIT &&
-    p.y - HALF < (cy + 1) * UNIT &&
-    p.y + HALF > cy * UNIT
-  );
+  const state = blankState(width, height, tiles, rng);
+  state.players = spawnsFor(width, height)
+    .slice(0, playerCount)
+    .map(([x, y], id) => createPlayer(id, x, y));
+  if (playerCount === 1) state.mode = 'sandbox';
+  else state.timeLeft = BATTLE_TICKS;
+  return state;
 }
 
 /** A player may walk through a bomb they were standing on until they have fully left its cell. */
 function refreshPass(state: GameState, p: Player): void {
   for (const b of state.bombs) {
-    if (b.pass.length > 0 && b.pass.includes(p.id) && !overlapsCell(p, b.x, b.y)) {
+    if (b.pass.includes(p.id) && !overlapsCell(p, b.x, b.y)) {
       b.pass = b.pass.filter((id) => id !== p.id);
     }
   }
 }
 
 /**
- * Moves a player one tick in `dir` with classic Bomberman feel: the player is
+ * Moves a player one tick in `dir` with an arcade feel: the player is
  * blocked flush against obstacles, and when only the edge of the box clips a
  * corner they are slid into the free lane ("corner assist"). Returns whether
  * the player moved. Used by the simulation on the server and for client prediction.
@@ -192,128 +169,101 @@ export function movePlayer(state: GameState, p: Player, dir: Dir): boolean {
 export function step(state: GameState, inputs: Record<number, Input> = {}): GameState {
   if (state.over) return state;
   state.tick++;
+  if (state.timeLeft > 0) state.timeLeft--;
 
   for (const p of state.players) {
     if (!p.alive) continue;
     const input = inputs[p.id] ?? NO_INPUT;
     p.moving = false;
+    if (p.shield > 0) p.shield--;
     if (input.bomb) placeBomb(state, p);
-    if (input.dir) movePlayer(state, p, input.dir);
+    if (input.action) useAction(state, p);
+    if (input.dir) {
+      movePlayer(state, p, input.dir);
+      tryKick(state, p, input.dir);
+    }
     collectPowerUp(state, p);
   }
+  moveEnemies(state);
+  moveBombs(state);
 
   // Age existing flames before new ones are created this tick.
   for (const f of state.flames) f.ttl--;
   state.flames = state.flames.filter((f) => f.ttl > 0);
 
-  for (const b of state.bombs) b.timer--;
+  for (const b of state.bombs) if (b.air === 0) b.timer--;
   explodeDueBombs(state);
+  shrinkArena(state);
 
+  burnEnemies(state);
   for (const p of state.players) {
-    if (!p.alive) continue;
-    const cx = cellOf(p.x);
-    const cy = cellOf(p.y);
-    if (state.flames.some((f) => f.x === cx && f.y === cy)) {
-      p.alive = false;
-      p.moving = false;
-    }
+    if (p.alive && p.shield === 0 && isHurt(state, p)) kill(p);
   }
 
-  checkGameOver(state);
+  if (state.mode === 'adventure') updateAdventure(state);
+  else if (state.mode === 'battle') checkLastStanding(state);
   return state;
 }
 
-function placeBomb(state: GameState, p: Player): void {
-  const cx = cellOf(p.x);
-  const cy = cellOf(p.y);
-  const owned = state.bombs.filter((b) => b.owner === p.id).length;
-  if (owned >= p.maxBombs || bombAt(state, cx, cy)) return;
-  const pass = state.players.filter((o) => o.alive && overlapsCell(o, cx, cy)).map((o) => o.id);
-  state.bombs.push({
-    id: state.nextBombId++,
-    owner: p.id,
-    x: cx,
-    y: cy,
-    timer: BOMB_TIMER,
-    range: p.range,
-    pass,
-  });
+function isHurt(state: GameState, p: Player): boolean {
+  return state.flames.some((f) => isInCell(p, f.x, f.y)) || touchesEnemy(state, p);
+}
+
+function kill(p: Player): void {
+  p.alive = false;
+  p.moving = false;
 }
 
 function collectPowerUp(state: GameState, p: Player): void {
-  const cx = cellOf(p.x);
-  const cy = cellOf(p.y);
-  const i = state.powerUps.findIndex((u) => u.x === cx && u.y === cy);
+  const i = state.powerUps.findIndex((u) => isInCell(p, u.x, u.y));
   if (i < 0) return;
-  const [u] = state.powerUps.splice(i, 1);
-  if (u.kind === 'bomb') p.maxBombs = Math.min(MAX_BOMBS, p.maxBombs + 1);
-  else if (u.kind === 'range') p.range = Math.min(MAX_RANGE, p.range + 1);
-  else p.speed = Math.min(MAX_SPEED, p.speed + SPEED_STEP);
+  const [{ kind }] = state.powerUps.splice(i, 1);
+  if (kind === 'bomb') p.maxBombs = Math.min(MAX_BOMBS, p.maxBombs + 1);
+  else if (kind === 'range') p.range = Math.min(MAX_RANGE, p.range + 1);
+  else if (kind === 'speed') p.speed = Math.min(MAX_SPEED, p.speed + SPEED_STEP);
+  else p[kind] = true;
 }
 
-function addFlame(state: GameState, x: number, y: number): void {
-  const existing = state.flames.find((f) => f.x === x && f.y === y);
-  if (existing) existing.ttl = FLAME_TTL;
-  else state.flames.push({ x, y, ttl: FLAME_TTL });
-}
-
-function explodeDueBombs(state: GameState): void {
-  const queue: Bomb[] = state.bombs.filter((b) => b.timer <= 0);
-  if (queue.length === 0) return;
-  const exploded = new Set<number>();
-
-  while (queue.length > 0) {
-    const bomb = queue.shift()!;
-    if (exploded.has(bomb.id)) continue;
-    exploded.add(bomb.id);
-    addFlame(state, bomb.x, bomb.y);
-
-    for (const dir of DIR_LIST) {
-      const [dx, dy] = DIRS[dir];
-      for (let i = 1; i <= bomb.range; i++) {
-        const x = bomb.x + dx * i;
-        const y = bomb.y + dy * i;
-        if (!inBounds(state, x, y)) break;
-        const tile = state.tiles[idx(state.width, x, y)];
-        if (tile === Tile.Wall) break;
-
-        addFlame(state, x, y);
-
-        if (tile === Tile.Block) {
-          destroyBlock(state, x, y);
-          break; // flames never pass through a block
-        }
-        const other = bombAt(state, x, y);
-        if (other) {
-          queue.push(other); // chain reaction
-          break;
-        }
-        // Flames destroy power-ups lying in their way.
-        state.powerUps = state.powerUps.filter((u) => !(u.x === x && u.y === y));
-      }
-    }
-  }
-  state.bombs = state.bombs.filter((b) => !exploded.has(b.id));
-}
-
-function destroyBlock(state: GameState, x: number, y: number): void {
-  state.tiles[idx(state.width, x, y)] = Tile.Empty;
-  let r: number;
-  [r, state.rng] = nextRandom(state.rng);
-  if (r < POWERUP_CHANCE) {
-    let k: number;
-    [k, state.rng] = nextRandom(state.rng);
-    state.powerUps.push({ x, y, kind: POWERUP_KINDS[Math.floor(k * POWERUP_KINDS.length)] });
-  }
-}
-
-function checkGameOver(state: GameState): void {
-  if (state.players.length < 2) return; // sandbox mode, never ends
+function checkLastStanding(state: GameState): void {
   const alive = state.players.filter((p) => p.alive);
   if (alive.length <= 1) {
     state.over = true;
     state.winner = alive.length === 1 ? alive[0].id : null;
   }
+}
+
+/** Adventure: the exit works once it is uncovered and no enemy is left. */
+export function isExitOpen(state: GameState): boolean {
+  return !!state.exit && state.enemies.length === 0 && tileAt(state, state.exit.x, state.exit.y) === Tile.Empty;
+}
+
+function updateAdventure(state: GameState): void {
+  const p = state.players[0];
+  if (state.timeLeft === 0 && p.alive) kill(p);
+  if (!p.alive) {
+    loseLifeAndRespawn(state, p);
+  } else if (isExitOpen(state) && isInCell(p, state.exit!.x, state.exit!.y)) {
+    state.over = true;
+    state.winner = p.id;
+  }
+}
+
+function loseLifeAndRespawn(state: GameState, p: Player): void {
+  if (state.respawnIn === 0) {
+    state.lives--;
+    if (state.lives <= 0) state.over = true;
+    else state.respawnIn = RESPAWN_TICKS;
+    return;
+  }
+  if (--state.respawnIn > 0) return;
+  const [x, y] = spawnsFor(state.width, state.height)[p.id];
+  p.x = centerOf(x);
+  p.y = centerOf(y);
+  p.alive = true;
+  p.facing = 'down';
+  p.shield = INVULNERABLE_TICKS;
+  // Dying to the clock hands out a second, shorter one.
+  if (state.timeLeft === 0) state.timeLeft = BATTLE_TICKS / 2;
 }
 
 /** Deep copy of a game state without relying on structuredClone (not available everywhere). */
@@ -325,5 +275,7 @@ export function cloneState(s: GameState): GameState {
     bombs: s.bombs.map((b) => ({ ...b, pass: b.pass.slice() })),
     flames: s.flames.map((f) => ({ ...f })),
     powerUps: s.powerUps.map((u) => ({ ...u })),
+    enemies: s.enemies.map((e) => ({ ...e })),
+    gifts: s.gifts.slice(),
   };
 }

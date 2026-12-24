@@ -1,5 +1,7 @@
-import { cellOf } from './game';
-import { GameState, PowerUpKind, Tile } from './types';
+import { cellOf } from './grid';
+import { isExitOpen } from './game';
+import { isShrinking } from './shrink';
+import { EnemyKind, GameState, PowerUpKind, Tile } from './types';
 
 export type GameEvent =
   | { type: 'bombPlaced'; x: number; y: number; owner: number }
@@ -7,6 +9,11 @@ export type GameEvent =
   | { type: 'blockDestroyed'; x: number; y: number }
   | { type: 'powerUpTaken'; playerId: number; kind: PowerUpKind; x: number; y: number }
   | { type: 'playerDied'; playerId: number; x: number; y: number }
+  | { type: 'playerRespawned'; playerId: number }
+  | { type: 'enemyDied'; kind: EnemyKind; x: number; y: number }
+  | { type: 'exitOpened'; x: number; y: number }
+  | { type: 'wallFell'; x: number; y: number }
+  | { type: 'shrinkStarted' }
   | { type: 'gameOver'; winner: number | null };
 
 /** Derives sound/effect events by comparing two consecutive states (same on server snapshots and local play). */
@@ -19,13 +26,15 @@ export function diffEvents(prev: GameState, next: GameState): GameEvent[] {
     if (!prevBombs.has(b.id)) events.push({ type: 'bombPlaced', x: b.x, y: b.y, owner: b.owner });
   }
   for (const b of prev.bombs) {
-    if (!nextBombs.has(b.id)) events.push({ type: 'explosion', x: b.x, y: b.y });
+    // A bomb can also vanish without a bang, when a falling wall buries it.
+    const burning = next.flames.some((f) => Math.abs(f.x - b.x) + Math.abs(f.y - b.y) <= 1);
+    if (!nextBombs.has(b.id) && burning) events.push({ type: 'explosion', x: b.x, y: b.y });
   }
 
   for (let i = 0; i < prev.tiles.length; i++) {
-    if (prev.tiles[i] === Tile.Block && next.tiles[i] !== Tile.Block) {
-      events.push({ type: 'blockDestroyed', x: i % next.width, y: Math.floor(i / next.width) });
-    }
+    if (prev.tiles[i] === next.tiles[i]) continue;
+    const type = next.tiles[i] === Tile.Wall ? 'wallFell' : 'blockDestroyed';
+    events.push({ type, x: i % next.width, y: Math.floor(i / next.width) });
   }
 
   for (const u of prev.powerUps) {
@@ -39,8 +48,18 @@ export function diffEvents(prev: GameState, next: GameState): GameEvent[] {
     const before = prev.players[p.id];
     if (before && before.alive && !p.alive) {
       events.push({ type: 'playerDied', playerId: p.id, x: cellOf(p.x), y: cellOf(p.y) });
+    } else if (before && !before.alive && p.alive) {
+      events.push({ type: 'playerRespawned', playerId: p.id });
     }
   }
+
+  for (const e of prev.enemies) {
+    if (!next.enemies.some((n) => n.id === e.id)) {
+      events.push({ type: 'enemyDied', kind: e.kind, x: cellOf(e.x), y: cellOf(e.y) });
+    }
+  }
+  if (next.exit && !isExitOpen(prev) && isExitOpen(next)) events.push({ type: 'exitOpened', ...next.exit });
+  if (!isShrinking(prev) && isShrinking(next)) events.push({ type: 'shrinkStarted' });
 
   if (!prev.over && next.over) events.push({ type: 'gameOver', winner: next.winner });
   return events;

@@ -11,6 +11,7 @@ const BUCKET_REFILL_PER_MS = 90 / 1000;
 const LIMIT_KICK_MS = 3000;
 /** Sockets that miss a pong for this long are dropped (phones that vanish without a FIN). */
 const HEARTBEAT_MS = 15_000;
+const SKILLS = new Set(['easy', 'normal', 'hard']);
 const DIRS = new Set(['up', 'down', 'left', 'right']);
 
 export interface RunningServer {
@@ -172,6 +173,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         if (!room || !slot) return;
         if (!room.isHost(slot)) return sendError(ws, 'not_host', 'Sadece oda sahibi');
         room.setBots(msg.on === true);
+        if (msg.skill && SKILLS.has(msg.skill)) room.setSkill(msg.skill);
         return;
       }
       case 'start': {
@@ -194,10 +196,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       case 'input': {
         const { room, slot } = conn;
         if (!room || !slot) return;
-        const { seq, dir, bomb } = msg;
+        const { seq, dir, bomb, action } = msg;
         if (!Number.isInteger(seq) || seq < 0 || seq > MAX_SEQ) return;
         if (dir !== null && !DIRS.has(dir as string)) return;
-        room.pushInput(slot, { seq, dir, bomb: bomb === true });
+        room.pushInput(slot, { seq, dir, bomb: bomb === true, action: action === true });
         return;
       }
       case 'ping': {

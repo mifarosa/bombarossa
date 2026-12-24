@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arena } from './test-utils';
+import { arena, bomb } from './test-utils';
 import {
   BASE_SPEED,
   BOMB_TIMER,
@@ -184,7 +184,7 @@ describe('bombs', () => {
     const s = arena(3);
     s.players[0].x = C(6);
     s.players[0].y = C(1);
-    s.bombs.push({ id: 99, owner: 0, x: 6, y: 5, timer: 1, range: 2, pass: [] });
+    s.bombs.push(bomb({ id: 99, owner: 0, x: 6, y: 5, timer: 1, range: 2, pass: [] }));
     step(s);
     expect(s.flames.length).toBeGreaterThan(0);
     run(s, 30);
@@ -194,7 +194,7 @@ describe('bombs', () => {
   it('destroys a block and stops the flame there', () => {
     const s = arena(3);
     s.tiles[idx(s.width, 6, 5)] = Tile.Block;
-    s.bombs.push({ id: 99, owner: 0, x: 5, y: 5, timer: 1, range: 3, pass: [] });
+    s.bombs.push(bomb({ id: 99, owner: 0, x: 5, y: 5, timer: 1, range: 3, pass: [] }));
     step(s);
     expect(s.tiles[idx(s.width, 6, 5)]).toBe(Tile.Empty);
     expect(s.flames.some((f) => f.x === 6 && f.y === 5)).toBe(true);
@@ -203,8 +203,8 @@ describe('bombs', () => {
 
   it('chains explosions between bombs', () => {
     const s = arena(3);
-    s.bombs.push({ id: 1, owner: 0, x: 5, y: 5, timer: 1, range: 2, pass: [] });
-    s.bombs.push({ id: 2, owner: 0, x: 7, y: 5, timer: 100, range: 2, pass: [] });
+    s.bombs.push(bomb({ id: 1, owner: 0, x: 5, y: 5, timer: 1, range: 2, pass: [] }));
+    s.bombs.push(bomb({ id: 2, owner: 0, x: 7, y: 5, timer: 100, range: 2, pass: [] }));
     step(s);
     expect(s.bombs).toHaveLength(0);
     expect(s.flames.some((f) => f.x === 9 && f.y === 5)).toBe(true);
@@ -214,7 +214,7 @@ describe('bombs', () => {
     const s = arena(2);
     s.players[1].x = C(6);
     s.players[1].y = C(1);
-    s.bombs.push({ id: 1, owner: 0, x: 5, y: 1, timer: 1, range: 2, pass: [] });
+    s.bombs.push(bomb({ id: 1, owner: 0, x: 5, y: 1, timer: 1, range: 2, pass: [] }));
     step(s);
     expect(s.players[1].alive).toBe(false);
     expect(s.players[0].alive).toBe(true);
@@ -228,7 +228,7 @@ describe('bombs', () => {
     s.players[0].y = C(5);
     s.players[1].x = C(6);
     s.players[1].y = C(5);
-    s.bombs.push({ id: 1, owner: 0, x: 5, y: 5, timer: 1, range: 2, pass: [] });
+    s.bombs.push(bomb({ id: 1, owner: 0, x: 5, y: 5, timer: 1, range: 2, pass: [] }));
     step(s);
     expect(s.over).toBe(true);
     expect(s.winner).toBeNull();
@@ -291,7 +291,7 @@ describe('bots', () => {
     const s = arena(2);
     s.players[1].x = C(11);
     s.players[1].y = C(9);
-    s.bombs.push({ id: 1, owner: 1, x: 2, y: 1, timer: 60, range: 2, pass: [] });
+    s.bombs.push(bomb({ id: 1, owner: 1, x: 2, y: 1, timer: 60, range: 2, pass: [] }));
     for (let i = 0; i < 58; i++) step(s, { 0: botInput(s, 0) });
     expect(s.players[0].alive).toBe(true);
   });

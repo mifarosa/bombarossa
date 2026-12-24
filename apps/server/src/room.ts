@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  BotSkill,
   GameState,
   Input,
   MAX_PLAYERS,
@@ -9,7 +10,7 @@ import {
   TICK_RATE,
   botInput,
   createGame,
-  destroyedBlocks,
+  changedTiles,
   makeSnapshot,
   step,
 } from '@bombarossa/game-core';
@@ -39,6 +40,7 @@ export class Room {
   phase: Phase = 'lobby';
   slots: Slot[] = [];
   botsOn: boolean;
+  skill: BotSkill = 'normal';
   game: GameState | null = null;
   names: PlayerInfo[] = [];
   private tilesBefore: number[] = [];
@@ -163,6 +165,12 @@ export class Room {
     this.broadcastLobby();
   }
 
+  setSkill(skill: BotSkill): void {
+    if (this.phase !== 'lobby' || this.quick) return;
+    this.skill = skill;
+    this.broadcastLobby();
+  }
+
   /** Returns an error code if the match cannot start. */
   start(): 'need_players' | 'started' | null {
     if (this.phase !== 'lobby') return 'started';
@@ -234,12 +242,12 @@ export class Room {
     for (const p of game.players) {
       const slot = this.slots[p.id];
       if (!slot) {
-        inputs[p.id] = botInput(game, p.id);
+        inputs[p.id] = botInput(game, p.id, this.skill);
         continue;
       }
       if (!slot.conn) {
         const gone = slot.disconnectedAt === null ? Infinity : now - slot.disconnectedAt;
-        inputs[p.id] = gone >= this.deps.botTakeoverMs ? botInput(game, p.id) : NO_INPUT;
+        inputs[p.id] = gone >= this.deps.botTakeoverMs ? botInput(game, p.id, this.skill) : NO_INPUT;
         continue;
       }
       if (slot.queue.length > MAX_QUEUE / 4) {
@@ -251,7 +259,7 @@ export class Room {
         slot.ack = next.seq;
         slot.lastDir = next.dir;
         slot.staleTicks = 0;
-        inputs[p.id] = { dir: next.dir, bomb: next.bomb };
+        inputs[p.id] = { dir: next.dir, bomb: next.bomb, action: next.action };
       } else if (slot.lastDir && slot.staleTicks < MAX_STALE_TICKS) {
         slot.staleTicks++;
         inputs[p.id] = { dir: slot.lastDir, bomb: false };
@@ -271,11 +279,11 @@ export class Room {
 
   private buildSnapshot() {
     const game = this.game!;
-    const destroyed = destroyedBlocks(this.tilesBefore, game.tiles);
-    if (destroyed.length > 0) this.tilesBefore = game.tiles.slice();
+    const changed = changedTiles(this.tilesBefore, game.tiles);
+    if (changed.length > 0) this.tilesBefore = game.tiles.slice();
     const acks: Record<number, number> = {};
     this.slots.forEach((s, i) => (acks[i] = s.ack));
-    return makeSnapshot(game, destroyed, acks);
+    return makeSnapshot(game, changed, acks);
   }
 
   private broadcastSnapshot(): void {
@@ -287,7 +295,7 @@ export class Room {
     const game = this.game;
     if (!game) return;
     const you = this.slots.indexOf(slot);
-    // A full state for a (re)joining client: tiles as they are *now*, empty "destroyed" list.
+    // A full state for a (re)joining client: tiles as they are *now*, no tile changes to replay.
     const snap = makeSnapshot(game, [], Object.fromEntries(this.slots.map((s, i) => [i, s.ack])));
     this.send(slot, {
       t: 'start',
@@ -320,6 +328,7 @@ export class Room {
         token: slot.token,
         players,
         bots: this.botsOn,
+        skill: this.skill,
         max: this.max,
         startsInMs,
       });

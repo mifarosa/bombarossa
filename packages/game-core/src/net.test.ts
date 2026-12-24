@@ -13,7 +13,7 @@ import {
   botInput,
   cloneState,
   createGame,
-  destroyedBlocks,
+  changedTiles,
   diffEvents,
   makeSnapshot,
   step,
@@ -31,7 +31,7 @@ describe('snapshot', () => {
       for (const p of server.players) inputs[p.id] = botInput(server, p.id);
       step(server, inputs);
       if (i % 2 === 1) {
-        const destroyed = destroyedBlocks(tilesBefore, server.tiles);
+        const destroyed = changedTiles(tilesBefore, server.tiles);
         tilesBefore = server.tiles.slice();
         const snap = makeSnapshot(server, destroyed, { 0: i });
         // survive a JSON round-trip like the real network
@@ -120,7 +120,7 @@ describe('prediction', () => {
       }
       step(server, { 0: { dir: inp ? inp.dir : lastDir, bomb: false } });
       if (t % 2 === 0) {
-        const destroyed = destroyedBlocks(tilesBefore, server.tiles);
+        const destroyed = changedTiles(tilesBefore, server.tiles);
         tilesBefore = server.tiles.slice();
         toClient.push({ at: t + opts.latencyTicks(t), snap: JSON.parse(JSON.stringify(makeSnapshot(server, destroyed, { 0: ack }))) });
       }

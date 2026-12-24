@@ -1,3 +1,4 @@
+import type { BotSkill } from './bot';
 import { Dir } from './types';
 import { Snapshot } from './snapshot';
 
@@ -9,12 +10,12 @@ export type ClientMessage =
   | { t: 'quick'; name: string }
   | { t: 'create'; name: string }
   | { t: 'join'; code: string; name: string }
-  | { t: 'bots'; on: boolean }
+  | { t: 'bots'; on: boolean; skill?: BotSkill }
   | { t: 'start' }
   | { t: 'rematch' }
   | { t: 'leave' }
   | { t: 'rejoin'; token: string }
-  | { t: 'input'; seq: number; dir: Dir | null; bomb: boolean }
+  | { t: 'input'; seq: number; dir: Dir | null; bomb: boolean; action?: boolean }
   | { t: 'ping'; c: number };
 
 export interface LobbyPlayer {
@@ -48,6 +49,7 @@ export type ServerMessage =
       token: string;
       players: LobbyPlayer[];
       bots: boolean;
+      skill: BotSkill;
       max: number;
       /** Quick match only: ms until the match starts anyway. */
       startsInMs: number | null;

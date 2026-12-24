@@ -1,4 +1,8 @@
-import { Dir, PowerUpKind } from './types';
+import { KICK_SPEED, THROW_TICKS, TICK_RATE, UNIT } from './constants';
+import { isExitOpen } from './game';
+import { DIRS, tileAt } from './grid';
+import { doomedCells, isShrinking } from './shrink';
+import { Bomb, Dir, EnemyKind, Flame, GameMode, GameState, PowerUp, Tile } from './types';
 
 export interface RenderPlayer {
   id: number;
@@ -9,27 +13,39 @@ export interface RenderPlayer {
   facing: Dir;
   moving: boolean;
   name: string;
+  /** Can't be hurt right now (drawn blinking). */
+  shielded: boolean;
 }
 
 export interface RenderBomb {
   id: number;
+  /** Cell position; fractional while the bomb slides or flies. */
   x: number;
   y: number;
+  /** Height above the ground in cells, for thrown bombs. */
+  z: number;
   /** Ticks until it explodes (can be fractional for predicted bombs). */
   timer: number;
+  remote: boolean;
   predicted?: boolean;
 }
 
-export interface RenderFlame {
+export interface RenderEnemy {
+  id: number;
+  kind: EnemyKind;
   x: number;
   y: number;
-  ttl: number;
+  facing: Dir;
 }
 
-export interface RenderPowerUp {
-  x: number;
-  y: number;
-  kind: PowerUpKind;
+/** What the local player currently carries, for the HUD. */
+export interface Loadout {
+  maxBombs: number;
+  range: number;
+  speed: number;
+  kick: boolean;
+  throw: boolean;
+  remote: boolean;
 }
 
 /** Everything a renderer needs to draw one frame. */
@@ -42,11 +58,64 @@ export interface RenderFrame {
   tilesVersion: number;
   players: RenderPlayer[];
   bombs: RenderBomb[];
-  flames: RenderFlame[];
-  powerUps: RenderPowerUp[];
+  flames: Flame[];
+  powerUps: PowerUp[];
+  enemies: RenderEnemy[];
+  /** Set once the crate over the exit is gone. */
+  exit: { x: number; y: number; open: boolean } | null;
+  /** Cells about to be crushed by falling walls, soonest first. */
+  doomed: Array<[number, number]>;
+  mode: GameMode;
+  shrinking: boolean;
+  /** Whole seconds left, or null without a clock. */
+  secondsLeft: number | null;
+  lives: number;
+  loadout: Loadout;
   over: boolean;
   winner: number | null;
   you: number;
   /** Local wall-clock time in ms, for animations. */
   timeMs: number;
+}
+
+/** Bomb position `ahead` ticks after the state, so slides and throws look smooth between ticks. */
+export function renderBomb(b: Bomb, ahead: number): RenderBomb {
+  const base = { id: b.id, timer: b.timer - ahead, remote: b.remote };
+  if (!b.dir) return { ...base, x: b.x, y: b.y, z: 0 };
+  const [dx, dy] = DIRS[b.dir];
+  if (b.air > 0) {
+    const left = Math.max(0, b.air - ahead) / THROW_TICKS;
+    const back = b.flight * left;
+    return { ...base, x: b.x - dx * back, y: b.y - dy * back, z: 4 * left * (1 - left) * 1.4 };
+  }
+  const moved = b.off + KICK_SPEED * ahead;
+  // It may stop at the centre of its cell, so never draw it past that before the simulation says so.
+  const off = (b.off <= 0 ? Math.min(0, moved) : moved) / UNIT;
+  return { ...base, x: b.x + dx * off, y: b.y + dy * off, z: 0 };
+}
+
+type WorldPart = Omit<RenderFrame, 'players' | 'bombs' | 'enemies' | 'tilesVersion' | 'timeMs'>;
+
+/** The parts of a frame that come straight from the state, shared by local and online games. */
+export function worldPart(s: GameState, you: number): WorldPart {
+  const { maxBombs, range, speed, kick, throw: canThrow, remote } = s.players[you];
+  const uncovered = s.exit && tileAt(s, s.exit.x, s.exit.y) === Tile.Empty;
+  return {
+    tick: s.tick,
+    width: s.width,
+    height: s.height,
+    tiles: s.tiles,
+    flames: s.flames,
+    powerUps: s.powerUps,
+    exit: s.exit && uncovered ? { ...s.exit, open: isExitOpen(s) } : null,
+    doomed: doomedCells(s),
+    mode: s.mode,
+    shrinking: isShrinking(s),
+    secondsLeft: s.timeLeft < 0 ? null : Math.ceil(s.timeLeft / TICK_RATE),
+    lives: s.lives,
+    loadout: { maxBombs, range, speed, kick, throw: canThrow, remote },
+    over: s.over,
+    winner: s.winner,
+    you,
+  };
 }

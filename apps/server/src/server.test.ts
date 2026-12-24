@@ -215,6 +215,28 @@ describe('gameplay over the network', () => {
     expect(host.getFrame(performance.now())!.bombs.filter((b) => !b.predicted).length).toBeGreaterThan(0);
   });
 
+  it('carries the action button and abilities over the wire', async () => {
+    const host = connect({ kind: 'create' }, 'Host');
+    await waitFor(statusIs(host, 'lobby'), 'host');
+    host.setBots(true, 'hard');
+    await waitFor(() => host.lobby?.skill === 'hard', 'bot skill');
+    host.startMatch();
+    await waitFor(statusIs(host, 'playing'), 'playing');
+    const game = [...server.manager.rooms.values()][0].game!;
+    game.players[0].remote = true;
+    const stop = pump([host]);
+    await waitFor(() => host.getFrame(performance.now())!.loadout.remote, 'ability arrives');
+    host.pressBomb();
+    await waitFor(() => game.bombs.some((b) => b.owner === 0 && b.remote), 'remote bomb');
+    game.players[0].shield = 1000; // standing on it
+    host.pressAction();
+    await waitFor(() => !game.bombs.some((b) => b.owner === 0), 'detonated');
+    stop();
+    const f = host.getFrame(performance.now())!;
+    expect(f.mode).toBe('battle');
+    expect(f.secondsLeft).toBeGreaterThan(100);
+  });
+
   it('lets a client reconnect with its token and continue the same match', async () => {
     const host = connect({ kind: 'create' }, 'Host');
     await waitFor(statusIs(host, 'lobby'), 'host');

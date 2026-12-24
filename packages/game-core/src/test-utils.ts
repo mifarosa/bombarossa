@@ -1,4 +1,4 @@
-import { GameState, Tile, createGame } from './index';
+import { Bomb, GameState, Tile, createGame } from './index';
 
 /** Empty arena (walls on the border only) to test mechanics in isolation. */
 export function arena(playerCount = 2): GameState {
@@ -12,3 +12,8 @@ export function arena(playerCount = 2): GameState {
   return s;
 }
 
+
+/** A resting bomb; pass only what the test cares about. */
+export function bomb(over: Partial<Bomb>): Bomb {
+  return { id: 1, owner: 0, x: 5, y: 5, timer: 100, range: 2, pass: [], remote: false, dir: null, off: 0, air: 0, flight: 0, ...over };
+}

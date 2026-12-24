@@ -18,6 +18,26 @@ export const MAX_SPEED = 280;
 export const MAX_BOMBS = 6;
 export const MAX_RANGE = 8;
 
+/** Remote bombs wait for the button, but go off by themselves after this long so nobody can stall. */
+export const REMOTE_TIMER = 8 * TICK_RATE;
+/** Speed of a kicked bomb in sub-units per tick (9 cells per second). */
+export const KICK_SPEED = 300;
+/** A thrown bomb is airborne for this many ticks and lands at least this many cells away. */
+export const THROW_TICKS = 12;
+export const THROW_DISTANCE = 3;
+
+/** Battle length. For the last SHRINK_START ticks walls drop in a spiral from the edge. */
+export const BATTLE_TICKS = 150 * TICK_RATE;
+export const SHRINK_START = 50 * TICK_RATE;
+/** One wall drops every this many ticks. */
+export const SHRINK_INTERVAL = 11;
+/** How many upcoming cells are shown as about to be crushed. */
+export const SHRINK_WARN = 4;
+
+export const ADVENTURE_LIVES = 3;
+export const RESPAWN_TICKS = 40;
+export const INVULNERABLE_TICKS = 3 * TICK_RATE;
+
 export const POWERUP_CHANCE = 0.3;
 export const BLOCK_DENSITY = 0.7;
 

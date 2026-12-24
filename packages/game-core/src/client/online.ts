@@ -1,11 +1,13 @@
+import type { BotSkill } from '../bot';
 import { BOMB_TIMER, TICK_RATE, UNIT } from '../constants';
 import { GameEvent, diffEvents } from '../events';
-import { RenderFrame } from '../frame';
-import { bombAt, cellOf, cloneState } from '../game';
+import { RenderFrame, renderBomb, worldPart } from '../frame';
+import { blankState, cloneState, createPlayer } from '../game';
+import { bombAt, cellOf } from '../grid';
 import { Predictor } from '../prediction';
 import { ClientMessage, ErrorCode, PlayerInfo, ServerMessage } from '../protocol';
 import { applySnapshot } from '../snapshot';
-import { Dir, GameState, Player } from '../types';
+import { Dir, GameState } from '../types';
 import type { GameSource } from './source';
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -66,6 +68,8 @@ export class OnlineGame implements GameSource {
   private ghosts: Array<{ x: number; y: number; at: number }> = [];
   private dir: Dir | null = null;
   private bombQueued = false;
+  private actionQueued = false;
+  private lastSnapAt = 0;
   private acc = 0;
   private lastNow: number | null = null;
   private corrX = 0;
@@ -173,8 +177,8 @@ export class OnlineGame implements GameSource {
   startMatch(): void {
     this.send({ t: 'start' });
   }
-  setBots(on: boolean): void {
-    this.send({ t: 'bots', on });
+  setBots(on: boolean, skill?: BotSkill): void {
+    this.send({ t: 'bots', on, skill });
   }
   rematch(): void {
     this.send({ t: 'rematch' });
@@ -219,30 +223,8 @@ export class OnlineGame implements GameSource {
     this.token = msg.token;
     this.code = msg.code;
     this.players = msg.players;
-    const world: GameState = {
-      tick: 0,
-      width: msg.width,
-      height: msg.height,
-      tiles: msg.tiles.slice(),
-      players: msg.players.map<Player>((_, id) => ({
-        id,
-        x: 0,
-        y: 0,
-        alive: true,
-        maxBombs: 1,
-        range: 2,
-        speed: 170,
-        facing: 'down',
-        moving: false,
-      })),
-      bombs: [],
-      flames: [],
-      powerUps: [],
-      rng: 0,
-      nextBombId: 0,
-      over: false,
-      winner: null,
-    };
+    const world = blankState(msg.width, msg.height, msg.tiles.slice(), 0);
+    world.players = msg.players.map((_, id) => createPlayer(id, 0, 0));
     applySnapshot(world, msg.snap);
     this.world = world;
     this.predictor = new Predictor(world, this.you);
@@ -276,7 +258,8 @@ export class OnlineGame implements GameSource {
     if (this.events.length > 200) this.events.splice(0, this.events.length - 200);
     if (snap.d.length > 0) this.tilesVersion++;
 
-    this.buffer.push({ t: this.now(), pos: world.players.map((p) => ({ x: p.x, y: p.y })) });
+    this.lastSnapAt = this.now();
+    this.buffer.push({ t: this.lastSnapAt, pos: world.players.map((p) => ({ x: p.x, y: p.y })) });
     if (this.buffer.length > 6) this.buffer.shift();
 
     const { dx, dy } = this.predictor.reconcile(acks[this.you] ?? 0);
@@ -302,6 +285,10 @@ export class OnlineGame implements GameSource {
 
   pressBomb(): void {
     this.bombQueued = true;
+  }
+
+  pressAction(): void {
+    this.actionQueued = true;
   }
 
   update(nowMs: number): void {
@@ -338,9 +325,10 @@ export class OnlineGame implements GameSource {
     if (!me.alive || world.over) return;
 
     const bomb = this.bombQueued;
-    this.bombQueued = false;
+    const action = this.actionQueued;
+    this.bombQueued = this.actionQueued = false;
     const seq = predictor.next({ dir: this.dir, bomb });
-    this.send({ t: 'input', seq, dir: this.dir, bomb });
+    this.send({ t: 'input', seq, dir: this.dir, bomb, ...(action && { action }) });
 
     if (bomb) {
       const cx = cellOf(predictor.predicted.x);
@@ -377,11 +365,11 @@ export class OnlineGame implements GameSource {
     }
     const u = b.t === a.t ? 1 : Math.max(0, Math.min(1, (renderT - a.t) / (b.t - a.t)));
 
+    // Bombs keep sliding between snapshots; never guess further than one snapshot ahead.
+    const ahead = world.over ? 0 : Math.min(3, Math.max(0, (this.now() - this.lastSnapAt) / TICK_MS));
+
     return {
-      tick: world.tick,
-      width: world.width,
-      height: world.height,
-      tiles: world.tiles,
+      ...worldPart(world, this.you),
       tilesVersion: this.tilesVersion,
       players: world.players.map((p, i) => {
         if (i === this.you) {
@@ -394,6 +382,7 @@ export class OnlineGame implements GameSource {
             facing: pr.facing,
             moving: pr.moving && p.alive,
             name: this.players[i]?.name ?? '',
+            shielded: false,
           };
         }
         const pa = a.pos[i] ?? { x: p.x, y: p.y };
@@ -406,23 +395,22 @@ export class OnlineGame implements GameSource {
           facing: p.facing,
           moving: p.moving,
           name: this.players[i]?.name ?? '',
+          shielded: false,
         };
       }),
       bombs: [
-        ...world.bombs.map((bm) => ({ id: bm.id, x: bm.x, y: bm.y, timer: bm.timer })),
+        ...world.bombs.map((b) => renderBomb(b, ahead)),
         ...this.ghosts.map((g, i) => ({
           id: -1 - i,
           x: g.x,
           y: g.y,
+          z: 0,
+          remote: world.players[this.you].remote,
           timer: BOMB_TIMER - (nowMs - g.at) / TICK_MS,
           predicted: true,
         })),
       ],
-      flames: world.flames,
-      powerUps: world.powerUps,
-      over: world.over,
-      winner: world.winner,
-      you: this.you,
+      enemies: [],
       timeMs: nowMs,
     };
   }

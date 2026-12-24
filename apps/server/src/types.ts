@@ -6,6 +6,7 @@ export interface PendingInput {
   seq: number;
   dir: Dir | null;
   bomb: boolean;
+  action: boolean;
 }
 
 /** A human seat in a room. Survives reconnects (identified by `token`). */
